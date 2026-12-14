@@ -300,7 +300,6 @@ export class MemoryAgentRegistry {
         this.chain.commit(sender);
     }
 }
-//# sourceMappingURL=memory.js.map
 /** A test network: every client made from it shares its accounts, records and clock. */
 export const testNetwork = ({ now = Math.floor(Date.now() / 1000), clockSkewSeconds = 0 } = {}) => {
     const chain = new MemoryChain(now);

@@ -5,6 +5,7 @@ import { type InteractionObject, LockType, type Signature, type Wallet } from "j
 import { toAccount } from "../core/ids.js";
 import { ErrorCode, MalError, messageOf, networkError } from "../errors.js";
 import type { Account, FeePayer, WriteOverrides } from "../types.js";
+import { accountOfSigner } from "./logic.js";
 import { type ReceiptOperations, receiptError } from "./node-errors.js";
 
 /** The parts of an interaction receipt the SDK reads. */
@@ -26,7 +27,7 @@ export interface RoutineCall {
     ixData(option?: object): Promise<InteractionObject>;
 }
 
-export interface InteractionResult {
+interface InteractionResult {
     readonly hash: string;
     readonly fuelUsed: number;
     /** What the routine returned. */
@@ -66,8 +67,7 @@ const oneAtATime = <T>(account: Account, task: () => Promise<T>): Promise<T> => 
 /** A fee payer that is a wallet, rather than a remote signer. */
 const isWallet = (payer: FeePayer): payer is Wallet => "signRawInteractionObject" in payer;
 
-const payerAccount = async (payer: FeePayer): Promise<Account> =>
-    toAccount(isWallet(payer) ? (await payer.getIdentifier()).toHex() : payer.account);
+const payerAccount = async (payer: FeePayer): Promise<Account> => (isWallet(payer) ? accountOfSigner(payer) : toAccount(payer.account));
 
 const payerSignatures = (payer: FeePayer, interaction: InteractionObject): Promise<Signature[]> =>
     isWallet(payer) ? payer.signRawInteractionObject(interaction, payer.signingAlgorithms.ecdsa_secp256k1) : payer.sign(interaction);

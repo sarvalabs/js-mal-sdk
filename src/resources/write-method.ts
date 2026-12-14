@@ -1,12 +1,15 @@
 import { readOnlyClient } from "../errors.js";
 import type { AuthorityRegistryClient, RegistryWrite, WriteOutcome } from "../network/clients.js";
-import type { Account, Estimate, WriteOverrides } from "../types.js";
+import type { Account, Estimate, WriteOverrides, WriteResult } from "../types.js";
 
 /** A registry write, with an `estimate` companion that takes the same arguments and sends nothing. */
 export interface WriteMethod<I, R> {
     (input: I, overrides?: WriteOverrides): Promise<R>;
     estimate(input: I, overrides?: WriteOverrides): Promise<Estimate>;
 }
+
+/** What every write returns, before any id it created. */
+export const toWriteResult = ({ hash, fuelUsed }: WriteOutcome): WriteResult => ({ hash, fuelUsed });
 
 /**
  * Builds a write from `prepare`, which runs every local check and returns the

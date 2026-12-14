@@ -2,8 +2,8 @@
 // (if any) is read. Pure, so it is the same on any network.
 
 import { ErrorCode } from "../errors.js";
-import type { AgentProfile, AuthorizeRequest, AuthorizeResult, DID, ResolvedAuthority } from "../types.js";
-import { didOf, isDid } from "./ids.js";
+import type { AgentProfile, AuthorizeRequest, AuthorizeResult, ResolvedAuthority } from "../types.js";
+import { didOf, isDid, toDid } from "./ids.js";
 import { findBreaches } from "./scope.js";
 
 const deny = (code: ErrorCode, reason: string): AuthorizeResult & { ok: false } => ({ ok: false, code, reason });
@@ -24,7 +24,7 @@ export const decide = (
     if (request.context !== authority.context) {
         return deny(ErrorCode.CONTEXT_MISMATCH, `the authority is for ${authority.context}`);
     }
-    const caller = isDid(request.agentDid) ? (request.agentDid.toLowerCase() as DID) : null;
+    const caller = isDid(request.agentDid) ? toDid(request.agentDid) : null;
     if (!caller || !authority.actorBinding.includes(caller)) {
         return deny(ErrorCode.NOT_HOLDER, `${request.agentDid} does not hold ${authority.chain[0]}`);
     }

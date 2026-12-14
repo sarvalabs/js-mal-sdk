@@ -64,6 +64,9 @@ export interface AgentRegistration {
 
 /** The AgentRegistryLogic, as seen by one client. */
 export interface AgentRegistryClient {
+    /** The signing account, or null on a read-only client. */
+    readonly account: Account | null;
+
     profile(id: AgentId): Promise<AgentProfile | null>;
     /** One owner's agents, or every agent when `owner` is null. */
     list(owner: Account | null, offset: number, limit: number): Promise<Page<AgentId>>;

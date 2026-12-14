@@ -247,10 +247,7 @@ export interface WriteOverrides {
 }
 
 /** Agent registry writes go through js-moi-agent-registry, which takes fuel settings only. */
-export interface AgentWriteOverrides {
-    readonly fuelPrice?: number;
-    readonly fuelLimit?: number;
-}
+export type AgentWriteOverrides = Pick<WriteOverrides, "fuelPrice" | "fuelLimit">;
 
 export interface WriteResult {
     readonly hash: string;

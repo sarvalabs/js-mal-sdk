@@ -1,7 +1,6 @@
-import { didOf, isDelegationId, parseId, toAuthorityId, toDelegationId, toDid } from "../core/ids.js";
-import { resolveAuthority } from "../core/resolve.js";
-import { findEscalation } from "../core/scope.js";
-import { validateDelegation } from "../core/validate.js";
+import { didOf, toAuthorityId, toDelegationId, toDid } from "../core/ids.js";
+import { type RecordSource, resolveAuthority } from "../core/resolve.js";
+import { checkNarrows, validateDelegation } from "../core/validate.js";
 import { ErrorCode, isMalError, MalError } from "../errors.js";
 import type { AuthorityRegistryClient, RegistryWrite } from "../network/clients.js";
 import type {
@@ -10,13 +9,14 @@ import type {
     CreateDelegationInput,
     Delegation,
     DelegationId,
+    Grant,
     Page,
     ResolvedAuthority,
     WriteResult,
 } from "../types.js";
-import { type ListOptions, listIssued } from "./paging.js";
+import type { ListOptions } from "./paging.js";
 import type { RecordStore } from "./record-store.js";
-import { type WriteMethod, writeMethod } from "./write-method.js";
+import { toWriteResult, type WriteMethod, writeMethod } from "./write-method.js";
 
 /** How a dead or missing parent chain is reported to someone delegating from it. */
 const PARENT_FAILURES: Readonly<Partial<Record<ErrorCode, ErrorCode>>> = {
@@ -53,19 +53,16 @@ export class DelegationsResource {
         this.create = writeMethod(
             registry,
             (input, sender) => this.#prepareCreate(input, sender),
-            ({ hash, fuelUsed, id }) => ({
-                delegationId: id as DelegationId,
-                hash,
-                fuelUsed,
-            }),
+            (written) => ({ ...toWriteResult(written), delegationId: written.id as DelegationId }),
         );
         this.revoke = writeMethod(
             registry,
-            (delegationId, sender) => this.#prepareRevoke(toDelegationId(delegationId), sender),
-            ({ hash, fuelUsed }) => ({
-                hash,
-                fuelUsed,
-            }),
+            async (delegationId, sender) => {
+                const id = toDelegationId(delegationId);
+                await store.checkRevocable(id, sender);
+                return { endpoint: "RevokeDelegation", id };
+            },
+            toWriteResult,
         );
     }
 
@@ -78,13 +75,13 @@ export class DelegationsResource {
     list(account: string, options?: ListOptions & { readonly withRecords?: false }): Promise<Page<DelegationId>>;
     list(account: string, options: ListOptions & { readonly withRecords: true }): Promise<Page<Delegation>>;
     list(account: string, options: ListOptions = {}): Promise<Page<DelegationId> | Page<Delegation>> {
-        return listIssued(this.registry, this.store, "delegation", account, options, (id) => this.store.delegation(id));
+        return this.store.list("delegation", account, options);
     }
 
     async #prepareCreate(input: CreateDelegationInput, sender: Account): Promise<RegistryWrite> {
         validateDelegation(input, undefined, this.registry.now());
         const parentId = toAuthorityId(input.parentId);
-        const parent = await this.#resolveParent(parentId);
+        const { authority: parent, record } = await this.#resolveParent(parentId);
         if (!parent.actorBinding.includes(didOf(sender))) {
             throw new MalError(ErrorCode.NOT_HOLDER, `${didOf(sender)} does not hold ${parentId}`);
         }
@@ -92,11 +89,7 @@ export class DelegationsResource {
         if (depth > parent.maxDelegationDepth) {
             throw new MalError(ErrorCode.DEPTH_VIOLATION, `${parent.grantId} allows delegation ${parent.maxDelegationDepth} deep`);
         }
-        if (isDelegationId(parentId) && (await this.store.delegation(parentId))?.canDelegate !== true) {
-            throw new MalError(ErrorCode.DELEGATION_NOT_PERMITTED, `${parentId} cannot be delegated further`);
-        }
-        const escalation = findEscalation(input.scope, input.expiresAt, parent.scope, parent.expiresAt);
-        if (escalation) throw new MalError(ErrorCode.SCOPE_ESCALATION, `${escalation.path} ${escalation.reason}`, { ...escalation });
+        checkNarrows(input, record);
         return {
             endpoint: "CreateDelegation",
             body: {
@@ -111,20 +104,21 @@ export class DelegationsResource {
         };
     }
 
-    /** An expired delegation is already over: revoking it would only lock collateral, so it is refused here. */
-    async #prepareRevoke(delegationId: DelegationId, sender: Account): Promise<RegistryWrite> {
-        if (parseId(delegationId).owner === sender) {
-            const delegation = await this.store.delegation(delegationId);
-            if (delegation && delegation.revokedAt === null && delegation.expiresAt <= this.registry.now()) {
-                throw new MalError(ErrorCode.DELEGATION_EXPIRED, `${delegationId} has expired`);
-            }
-        }
-        return { endpoint: "RevokeDelegation", id: delegationId };
-    }
-
-    async #resolveParent(parentId: AuthorityId): Promise<ResolvedAuthority> {
+    /** The parent's authority and its own record, read once: the walk up the chain reads it first. */
+    async #resolveParent(parentId: AuthorityId): Promise<{ authority: ResolvedAuthority; record: Grant | Delegation }> {
+        const read: { record?: Grant | Delegation | null } = {};
+        const keep = <R extends Grant | Delegation>(id: AuthorityId, record: R | null): R | null => {
+            if (id === parentId) read.record = record;
+            return record;
+        };
+        const source: RecordSource = {
+            grant: async (id) => keep(id, await this.store.grant(id)),
+            delegation: async (id) => keep(id, await this.store.delegation(id)),
+        };
         try {
-            return await resolveAuthority(parentId, this.store.cutoff(), this.store.source);
+            const authority = await resolveAuthority(parentId, this.store.cutoff(), source);
+            if (!read.record) throw new MalError(ErrorCode.UNKNOWN_PARENT, `parent ${parentId} is not stored`);
+            return { authority, record: read.record };
         } catch (error) {
             const code = isMalError(error) ? PARENT_FAILURES[error.code] : undefined;
             if (!code) throw error;

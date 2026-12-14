@@ -60,7 +60,11 @@ export const validateDelegation = (input: CreateDelegationInput, parent?: Grant 
     validateScope(input.scope);
     if (input.canDelegate !== undefined && typeof input.canDelegate !== "boolean") throw invalidShape("canDelegate", "must be a boolean");
     checkExpiry(input.expiresAt, now);
-    if (!parent) return;
+    if (parent) checkNarrows(input, parent);
+};
+
+/** Throws unless `parent` can be delegated and `input` asks for no more than it holds. */
+export const checkNarrows = (input: Pick<CreateDelegationInput, "scope" | "expiresAt">, parent: Grant | Delegation): void => {
     if ("delegationId" in parent && !parent.canDelegate) {
         throw new MalError(ErrorCode.DELEGATION_NOT_PERMITTED, `${parent.delegationId} cannot be delegated further`);
     }

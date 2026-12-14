@@ -106,7 +106,7 @@ export const validateScope = (scope: readonly ScopeEntry[], path = "scope"): voi
 // --- Narrowing ---------------------------------------------------------------------
 
 /** Numbers are ceilings, lists narrow to subsets, and the rest stay equal. */
-export const constraintWithin = (child: ConstraintValue, parent: ConstraintValue): boolean => {
+const constraintWithin = (child: ConstraintValue, parent: ConstraintValue): boolean => {
     if (child.kind !== parent.kind) return false;
     switch (child.kind) {
         case "number":
@@ -133,7 +133,7 @@ const entryEscalation = (child: ScopeEntry, parent: ScopeEntry): string | null =
     return null;
 };
 
-export interface Escalation {
+interface Escalation {
     /** `expiresAt`, or the child scope entry at fault, e.g. `scope[1]`. */
     readonly path: string;
     readonly reason: string;

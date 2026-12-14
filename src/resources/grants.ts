@@ -1,12 +1,12 @@
-import { didOf, parseId, toAgentId, toDid, toGrantId } from "../core/ids.js";
+import { didOf, toAgentId, toDid, toGrantId } from "../core/ids.js";
 import { validateGrant } from "../core/validate.js";
 import { ErrorCode, MalError } from "../errors.js";
 import { LIMITS } from "../limits.js";
 import type { AgentRegistryClient, AuthorityRegistryClient } from "../network/clients.js";
-import type { Account, CreateGrantInput, DID, Grant, GrantId, Page, WriteResult } from "../types.js";
-import { type ListOptions, listIssued } from "./paging.js";
+import type { CreateGrantInput, DID, Grant, GrantId, Page, WriteResult } from "../types.js";
+import type { ListOptions } from "./paging.js";
 import type { RecordStore } from "./record-store.js";
-import { type WriteMethod, writeMethod } from "./write-method.js";
+import { toWriteResult, type WriteMethod, writeMethod } from "./write-method.js";
 
 /** Grants: the root of authority. The grantor is always the signer. */
 export class GrantsResource {
@@ -26,19 +26,16 @@ export class GrantsResource {
         this.create = writeMethod(
             registry,
             (input) => this.#prepareCreate(input),
-            ({ hash, fuelUsed, id }) => ({
-                grantId: id as GrantId,
-                hash,
-                fuelUsed,
-            }),
+            (written) => ({ ...toWriteResult(written), grantId: written.id as GrantId }),
         );
         this.revoke = writeMethod(
             registry,
-            (grantId, sender) => this.#prepareRevoke(toGrantId(grantId), sender),
-            ({ hash, fuelUsed }) => ({
-                hash,
-                fuelUsed,
-            }),
+            async (grantId, sender) => {
+                const id = toGrantId(grantId);
+                await store.checkRevocable(id, sender);
+                return { endpoint: "RevokeGrant", id };
+            },
+            toWriteResult,
         );
     }
 
@@ -51,7 +48,7 @@ export class GrantsResource {
     list(account: string, options?: ListOptions & { readonly withRecords?: false }): Promise<Page<GrantId>>;
     list(account: string, options: ListOptions & { readonly withRecords: true }): Promise<Page<Grant>>;
     list(account: string, options: ListOptions = {}): Promise<Page<GrantId> | Page<Grant>> {
-        return listIssued(this.registry, this.store, "grant", account, options, (id) => this.store.grant(id));
+        return this.store.list("grant", account, options);
     }
 
     /** The account's active grants that expire before `before` (epoch seconds), soonest first. */
@@ -78,17 +75,6 @@ export class GrantsResource {
                 expiresAt: input.expiresAt,
             },
         };
-    }
-
-    /** An expired grant is already over: revoking it would only lock collateral, so it is refused here. */
-    async #prepareRevoke(grantId: GrantId, sender: Account) {
-        if (parseId(grantId).owner === sender) {
-            const grant = await this.store.grant(grantId);
-            if (grant && grant.revokedAt === null && grant.expiresAt <= this.registry.now()) {
-                throw new MalError(ErrorCode.GRANT_EXPIRED, `${grantId} has expired`);
-            }
-        }
-        return { endpoint: "RevokeGrant" as const, id: grantId };
     }
 
     /** The DID of an agent that may receive a grant now: registered and active. */

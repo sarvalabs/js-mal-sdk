@@ -2,7 +2,7 @@ import { type AbstractProvider, DEFAULT_FUEL_PRICE, type Signer } from "js-moi-s
 import { decide } from "./core/authorize.js";
 import { didOf, toAgentId, toAuthorityId } from "./core/ids.js";
 import { isVerdict, resolveAsWritten, resolveAuthority } from "./core/resolve.js";
-import { ErrorCode, invalidArgument, readOnlyClient } from "./errors.js";
+import { ErrorCode, invalidArgument, nonNegativeInteger, readOnlyClient } from "./errors.js";
 import type { AgentRegistryClient, AuthorityRegistryClient } from "./network/clients.js";
 import { DEFAULT_AGENT_REGISTRY_LOGIC_ID, DEFAULT_AUTHORITY_REGISTRY_LOGIC_ID, DEFAULT_STORAGE_FUND } from "./network/defaults.js";
 import { MoiAgentRegistry } from "./network/moi-agent-registry.js";
@@ -60,11 +60,6 @@ const VERDICT_CACHE_LIMIT = 10_000;
 const isSigner = (value: Signer | AbstractProvider): value is Signer =>
     typeof (value as Signer).getIdentifier === "function" && typeof (value as Signer).getProvider === "function";
 
-const nonNegativeInteger = (value: number, name: string): number => {
-    if (!Number.isSafeInteger(value) || value < 0) throw invalidArgument(`${name} must be a non-negative integer`);
-    return value;
-};
-
 /**
  * A client for the MOI Authority Layer.
  *
@@ -96,7 +91,7 @@ export class Mal {
         );
         this.grants = new GrantsResource(this.#registry, this.#store, this.#agents);
         this.delegations = new DelegationsResource(this.#registry, this.#store);
-        this.agents = new AgentsResource(this.#agents, this.grants, this.#registry.account, context.cardUploader);
+        this.agents = new AgentsResource(this.#agents, this.grants, context.cardUploader);
         this.events = new EventsResource(this.#registry, (id) => this.isAuthentic(id));
     }
 
@@ -197,7 +192,10 @@ export class Mal {
             if (error.code === ErrorCode.UNKNOWN_GRANT || error.code === ErrorCode.UNKNOWN_DELEGATION) return false;
             authentic = false;
         }
-        if (this.#authentic.size >= VERDICT_CACHE_LIMIT) this.#authentic.clear();
+        if (this.#authentic.size >= VERDICT_CACHE_LIMIT) {
+            const oldest = this.#authentic.keys().next();
+            if (!oldest.done) this.#authentic.delete(oldest.value);
+        }
         this.#authentic.set(ref, authentic);
         return authentic;
     }

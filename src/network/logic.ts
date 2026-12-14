@@ -2,7 +2,8 @@
 // conversion the network layer needs is here, each with the reason for it, so the
 // rest of the layer is checked by the compiler.
 
-import { type AbstractProvider, LogicDriver, type LogicManifest, type Signer } from "js-moi-sdk";
+import { type AbstractProvider, bytesToHex, LogicDriver, type LogicManifest, type Signer } from "js-moi-sdk";
+import { toAccount } from "../core/ids.js";
 import type { Account } from "../types.js";
 
 export type Manifest = LogicManifest.Manifest;
@@ -33,10 +34,17 @@ export const fetchManifest = async (provider: AbstractProvider, logicId: Account
 export const readOnlyDriver = (logicId: Account, manifest: Manifest, provider: AbstractProvider): LogicDriver =>
     new LogicDriver(logicId, manifest, provider as unknown as Signer);
 
+/** The account a signer signs as. */
+export const accountOfSigner = async (signer: Pick<Signer, "getIdentifier">): Promise<Account> =>
+    toAccount((await signer.getIdentifier()).toHex());
+
+/** An identifier as a logic stores or emits it: raw bytes, or already hex. */
+export const accountFromStored = (raw: unknown): Account => toAccount(raw instanceof Uint8Array ? bytesToHex(raw) : String(raw));
+
 /**
- * The account an interaction's sender, or a log's participant, names. The node
- * returns `{ id, ... }` for both, though js-moi-sdk declares a string and an
- * `address`.
+ * The account an interaction's sender, or a log's participant, names, or
+ * undefined when it names none. The node returns `{ id, ... }` for both, though
+ * js-moi-sdk declares a string and an `address`.
  */
 export const accountIdOf = (value: unknown): string | undefined =>
     (typeof value === "string" ? value : (value as { id?: string } | null)?.id)?.toLowerCase();

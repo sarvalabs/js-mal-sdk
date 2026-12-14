@@ -76,6 +76,12 @@ export const invalidShape = (path: string, problem: string): MalError =>
 
 export const invalidArgument = (message: string): MalError => new MalError(ErrorCode.INVALID_ARGUMENT, message);
 
+/** `value`, refused unless it is a non-negative safe integer. */
+export const nonNegativeInteger = (value: number, name: string): number => {
+    if (!Number.isSafeInteger(value) || value < 0) throw invalidArgument(`${name} must be a non-negative integer`);
+    return value;
+};
+
 export const readOnlyClient = (): MalError =>
     new MalError(ErrorCode.READ_ONLY_CLIENT, "this client has no signer; connect with a Signer to write");
 

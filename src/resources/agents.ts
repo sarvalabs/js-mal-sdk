@@ -42,7 +42,6 @@ export class AgentsResource {
     constructor(
         private readonly agents: AgentRegistryClient,
         private readonly grants: GrantsResource,
-        private readonly signer: Account | null,
         private readonly cardUploader: CardUploader | undefined,
     ) {}
 
@@ -127,8 +126,8 @@ export class AgentsResource {
     }
 
     #sender(): Account {
-        if (!this.signer) throw readOnlyClient();
-        return this.signer;
+        if (!this.agents.account) throw readOnlyClient();
+        return this.agents.account;
     }
 
     /** The agent, checked before writing: registered, owned by the signer, not retired. */

@@ -1,5 +1,5 @@
 import { toAccount } from "../core/ids.js";
-import { invalidArgument, type MalError, networkError } from "../errors.js";
+import { type MalError, networkError, nonNegativeInteger } from "../errors.js";
 import type { AuthorityRegistryClient } from "../network/clients.js";
 import type { Account, AuthorityId, RecordedEvent } from "../types.js";
 
@@ -28,8 +28,9 @@ export interface EventWatchOptions {
     readonly onError?: (error: MalError) => void;
 }
 
+/** Refuses a height that isn't a non-negative integer. */
 const checkHeight = (value: number | undefined, name: string): void => {
-    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) throw invalidArgument(`${name} must be a non-negative integer`);
+    if (value !== undefined) nonNegativeInteger(value, name);
 };
 
 const subject = (event: RecordedEvent): AuthorityId => ("delegationId" in event ? event.delegationId : event.grantId);
@@ -78,7 +79,7 @@ export class EventsResource {
                             account,
                             fromHeight: next,
                             toHeight: height,
-                            verified: options.verified ?? false,
+                            verified: options.verified,
                         })) {
                             if (stopped) return;
                             next = event.height;

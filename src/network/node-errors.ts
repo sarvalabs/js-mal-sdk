@@ -15,6 +15,16 @@ const NOT_FOUND = /key not found|account not found|storage tree not found/i;
 /** Whether a read failed only because there is nothing there: read it as empty. */
 export const isNotFound = (error: unknown): boolean => NOT_FOUND.test(messageOf(error));
 
+/** What `read` returns, or null when there is nothing there. Any other failure is a network error. */
+export const readOrNull = async <T>(read: () => Promise<T>, details: Record<string, unknown>): Promise<T | null> => {
+    try {
+        return await read();
+    } catch (error) {
+        if (isNotFound(error)) return null;
+        throw networkError(error, details);
+    }
+};
+
 const OUT_OF_FUEL = /meter ?exhausted|effort exhausted|out of fuel/i;
 
 /** The AuthorityRegistry's exception classes, by the code the SDK reports. */

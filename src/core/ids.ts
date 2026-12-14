@@ -14,7 +14,7 @@ const AGENT_ID = /^agent_[1-9][0-9]{0,15}$/;
 
 export type RecordKind = "grant" | "delegation";
 
-export interface ParsedId {
+interface ParsedId {
     readonly kind: RecordKind;
     /** The account that wrote the record and holds it. */
     readonly owner: Account;
@@ -37,7 +37,7 @@ export const didOf = (account: string): DID => `did:moi:${toAccount(account).sli
 export const accountOf = (did: string): Account => {
     const match = MOI_DID.exec(String(did));
     if (!match) throw invalidArgument(`not a did:moi DID: ${did}`);
-    return `0x${match[1].toLowerCase()}`;
+    return toAccount(match[1]);
 };
 
 /** A DID in its canonical lowercase form. */
@@ -47,7 +47,7 @@ export const parseId = (id: string): ParsedId => {
     const match = RECORD_ID.exec(String(id));
     const seq = Number(match?.[3]);
     if (!match || !Number.isSafeInteger(seq)) throw invalidArgument(`not a grant or delegation id: ${id}`);
-    return { kind: match[1] === "grt" ? "grant" : "delegation", owner: `0x${match[2].toLowerCase()}`, seq };
+    return { kind: match[1] === "grt" ? "grant" : "delegation", owner: toAccount(match[2]), seq };
 };
 
 export const buildId = <K extends RecordKind>(kind: K, owner: string, seq: number): K extends "grant" ? GrantId : DelegationId =>
@@ -59,17 +59,15 @@ export const toAuthorityId = (id: string): AuthorityId => {
     return buildId(kind, owner, seq);
 };
 
-export const toGrantId = (id: string): GrantId => {
+/** A record id of one kind, in its canonical form. */
+const toIdOfKind = <K extends RecordKind>(kind: K, id: string): K extends "grant" ? GrantId : DelegationId => {
     const parsed = parseId(id);
-    if (parsed.kind !== "grant") throw invalidArgument(`not a grant id: ${id}`);
-    return buildId("grant", parsed.owner, parsed.seq);
+    if (parsed.kind !== kind) throw invalidArgument(`not a ${kind} id: ${id}`);
+    return buildId(kind, parsed.owner, parsed.seq);
 };
 
-export const toDelegationId = (id: string): DelegationId => {
-    const parsed = parseId(id);
-    if (parsed.kind !== "delegation") throw invalidArgument(`not a delegation id: ${id}`);
-    return buildId("delegation", parsed.owner, parsed.seq);
-};
+export const toGrantId = (id: string): GrantId => toIdOfKind("grant", id);
+export const toDelegationId = (id: string): DelegationId => toIdOfKind("delegation", id);
 
 export const isGrantId = (id: string): id is GrantId => RECORD_ID.test(id) && id.startsWith("grt_");
 export const isDelegationId = (id: string): id is DelegationId => RECORD_ID.test(id) && id.startsWith("del_");

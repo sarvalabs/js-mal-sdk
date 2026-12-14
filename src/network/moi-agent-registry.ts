@@ -5,14 +5,14 @@
 // MOI_AGENT_REGISTRY_LOGIC_ID, and returns no interaction hash.
 
 import { AgentRegistry, AgentStatus as PackageStatus, TransactionError, UploaderError, UploaderRequiredError } from "js-moi-agent-registry";
-import { type AbstractProvider, bytesToHex, hexToBytes, type LogicDriver, type Signer } from "js-moi-sdk";
+import { type AbstractProvider, hexToBytes, type LogicDriver, type Signer } from "js-moi-sdk";
 import { toAccount, toAgentId } from "../core/ids.js";
 import { ErrorCode, invalidArgument, MalError, messageOf, networkError, readOnlyClient } from "../errors.js";
 import type { Account, AgentId, AgentProfile, AgentStatus, AgentWriteOverrides, Page } from "../types.js";
 import type { AgentRegistration, AgentRegistryClient } from "./clients.js";
 import { DEFAULT_AGENT_REGISTRY_LOGIC_ID } from "./defaults.js";
-import { fetchManifest, readOnlyDriver, type StorageBuilder, type StoragePath } from "./logic.js";
-import { exceptionIn, isNotFound, type ReceiptOperations } from "./node-errors.js";
+import { accountFromStored, accountOfSigner, fetchManifest, readOnlyDriver, type StorageBuilder, type StoragePath } from "./logic.js";
+import { exceptionIn, type ReceiptOperations, readOrNull } from "./node-errors.js";
 
 const NANOS_PER_SECOND = 1_000_000_000n;
 
@@ -42,9 +42,6 @@ const toMalError = (error: unknown, operation: string): MalError => {
     return code ? new MalError(code, message.trim(), { operation, hash }) : networkError(error, { operation, hash });
 };
 
-/** An identifier as storage returns it: bytes, or already hex. */
-const accountFrom = (raw: unknown): Account => toAccount(raw instanceof Uint8Array ? `0x${bytesToHex(raw)}` : String(raw));
-
 const seconds = (nanos: unknown): number => Number(BigInt(String(nanos ?? 0)) / NANOS_PER_SECOND);
 
 type LogicStorage = NonNullable<LogicDriver["logicState"]>;
@@ -56,7 +53,13 @@ export class MoiAgentRegistry implements AgentRegistryClient {
     readonly #fuelPrice: number;
     #registry: Promise<AgentRegistry> | undefined;
 
-    private constructor(logicId: Account, storage: LogicStorage, signer: Signer | null, fuelPrice: number) {
+    private constructor(
+        logicId: Account,
+        storage: LogicStorage,
+        signer: Signer | null,
+        readonly account: Account | null,
+        fuelPrice: number,
+    ) {
         this.#logicId = logicId;
         this.#storage = storage;
         this.#signer = signer;
@@ -71,24 +74,22 @@ export class MoiAgentRegistry implements AgentRegistryClient {
     ): Promise<MoiAgentRegistry> {
         const id = toAccount(logicId);
         let storage: LogicStorage | undefined;
+        let account: Account | null;
         try {
-            storage = readOnlyDriver(id, await fetchManifest(provider, id), provider).logicState;
+            const [manifest, signerAccount] = await Promise.all([fetchManifest(provider, id), signer && accountOfSigner(signer)]);
+            storage = readOnlyDriver(id, manifest, provider).logicState;
+            account = signerAccount;
         } catch (error) {
             throw networkError(error, { logicId: id, stage: "connect" });
         }
         if (!storage) throw invalidArgument(`${id} is not an agent registry logic`);
-        return new MoiAgentRegistry(id, storage, signer, options.fuelPrice);
+        return new MoiAgentRegistry(id, storage, signer, account, options.fuelPrice);
     }
 
     // --- Reads ---------------------------------------------------------------------
 
-    async #stored(path: StoragePath): Promise<unknown> {
-        try {
-            return await this.#storage.get(path);
-        } catch (error) {
-            if (isNotFound(error)) return null;
-            throw networkError(error, { stage: "read agent" });
-        }
+    #stored(path: StoragePath): Promise<unknown> {
+        return readOrNull(() => this.#storage.get(path), { stage: "read agent" });
     }
 
     async profile(id: AgentId): Promise<AgentProfile | null> {
@@ -100,8 +101,8 @@ export class MoiAgentRegistry implements AgentRegistryClient {
         if (owner === null) return null;
         return {
             agentId: id,
-            owner: accountFrom(owner),
-            wallet: accountFrom(wallet),
+            owner: accountFromStored(owner),
+            wallet: accountFromStored(wallet),
             status: (status ?? "ACTIVE") as AgentStatus,
             url: String(url ?? ""),
             cardUri: String(cardUri ?? ""),

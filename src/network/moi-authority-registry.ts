@@ -5,7 +5,6 @@
 
 import {
     type AbstractProvider,
-    bytesToHex,
     hexToBytes,
     LogicDriver,
     LogicFactory,
@@ -32,8 +31,17 @@ import { REGISTRY_MANIFEST } from "../manifest.js";
 import type { Account, AuthorityId, DelegationId, Estimate, GrantId, RecordedEvent, RegistryEvent, WriteOverrides } from "../types.js";
 import type { AuthorityRegistryClient, RegistryWrite, WriteOutcome } from "./clients.js";
 import { InteractionSender, type RoutineCall } from "./interaction.js";
-import { accountIdOf, asManifest, fetchManifest, type Manifest, readOnlyDriver, type StoragePath } from "./logic.js";
-import { isNotFound, receiptError } from "./node-errors.js";
+import {
+    accountFromStored,
+    accountIdOf,
+    accountOfSigner,
+    asManifest,
+    fetchManifest,
+    type Manifest,
+    readOnlyDriver,
+    type StoragePath,
+} from "./logic.js";
+import { readOrNull, receiptError } from "./node-errors.js";
 
 /** The registry's write routines, with the arguments its manifest declares. */
 type RegistryRoutines = {
@@ -77,11 +85,11 @@ const layoutOf = (manifest: Manifest): string =>
         }),
     );
 
+/** The layout of the registry this SDK was built for. */
+const REGISTRY_LAYOUT = layoutOf(asManifest(REGISTRY_MANIFEST));
+
 /** The interactions an account sent in one tesseract, with whether each succeeded. */
 type SentInteractions = readonly { readonly hash: string; readonly ok: boolean }[];
-
-/** An account as the contract emits it, raw bytes, in hex. */
-const toHex = (value: unknown): string => (value instanceof Uint8Array ? bytesToHex(value) : String(value));
 
 const toBytes = (value: unknown): Uint8Array => {
     if (value instanceof Uint8Array) return value;
@@ -95,10 +103,6 @@ const toCount = (value: unknown): number => {
     return count;
 };
 
-export interface MoiAuthorityRegistryOptions {
-    readonly fuelPrice: number;
-}
-
 export class MoiAuthorityRegistry implements AuthorityRegistryClient {
     readonly #provider: AbstractProvider;
     readonly #storage: ActorStorage;
@@ -111,15 +115,11 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
         manifest: Manifest,
         provider: AbstractProvider,
         storage: ActorStorage,
-        signer: { readonly signer: Signer; readonly account: Account } | null,
-        options: MoiAuthorityRegistryOptions,
+        signing: Signing | null,
     ) {
         this.#provider = provider;
         this.#storage = storage;
-        this.#signing = signer && {
-            driver: new LogicDriver<RegistryRoutines>(logicId, manifest, signer.signer),
-            sender: new InteractionSender(signer.account, logicId, options.fuelPrice),
-        };
+        this.#signing = signing;
         this.#coder = new ManifestCoder(manifest);
     }
 
@@ -132,23 +132,22 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
         logicId: string,
         provider: AbstractProvider,
         signer: Signer | null,
-        options: MoiAuthorityRegistryOptions,
+        options: { readonly fuelPrice: number },
     ): Promise<MoiAuthorityRegistry> {
         const id = toAccount(logicId);
         let manifest: Manifest;
-        let account: Account | null = null;
+        let account: Account | null;
         try {
-            manifest = await fetchManifest(provider, id);
-            if (signer) account = toAccount((await signer.getIdentifier()).toHex());
+            [manifest, account] = await Promise.all([fetchManifest(provider, id), signer && accountOfSigner(signer)]);
         } catch (error) {
             throw networkError(error, { logicId: id, stage: "connect" });
         }
-        const storage = readOnlyDriver(id, manifest, provider).actorState;
-        if (!storage || layoutOf(manifest) !== layoutOf(asManifest(REGISTRY_MANIFEST))) {
-            throw invalidArgument(`${id} is not an AuthorityRegistry v2 logic`);
-        }
-        const signing = signer && account ? { signer, account } : null;
-        return new MoiAuthorityRegistry(id, manifest, provider, storage, signing, options);
+        if (layoutOf(manifest) !== REGISTRY_LAYOUT) throw invalidArgument(`${id} is not an AuthorityRegistry v2 logic`);
+        // A signing client reads through its own driver; a read-only one needs a driver without a signer.
+        const driver = signer ? new LogicDriver<RegistryRoutines>(id, manifest, signer) : readOnlyDriver(id, manifest, provider);
+        if (!driver.actorState) throw invalidArgument(`${id} is not an AuthorityRegistry v2 logic`);
+        const signing = signer && account ? { driver, sender: new InteractionSender(account, id, options.fuelPrice) } : null;
+        return new MoiAuthorityRegistry(id, manifest, provider, driver.actorState, signing);
     }
 
     /**
@@ -187,13 +186,8 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
     // --- Reads ---------------------------------------------------------------------
 
     /** A value in `account`'s registry storage, or null when it isn't stored. */
-    async #stored(account: Account, path: StoragePath): Promise<unknown> {
-        try {
-            return await this.#storage.get(account, path);
-        } catch (error) {
-            if (isNotFound(error)) return null;
-            throw networkError(error, { account, stage: "read" });
-        }
+    #stored(account: Account, path: StoragePath): Promise<unknown> {
+        return readOrNull(() => this.#storage.get(account, path), { account, stage: "read" });
     }
 
     async grantBody(id: GrantId): Promise<GrantBody | null> {
@@ -263,11 +257,14 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
 
     async estimate(call: RegistryWrite, overrides: WriteOverrides = {}): Promise<Estimate> {
         const signing = this.#signingOrThrow();
-        const fuel = overrides.fuelLimit ?? (await signing.sender.simulate(this.#routine(signing, call), call.endpoint));
+        const [fuel, bytes, price] = await Promise.all([
+            overrides.fuelLimit ?? signing.sender.simulate(this.#routine(signing, call), call.endpoint),
+            this.#bytesAdded(call, signing.sender.account),
+            this.#price(),
+        ]);
         if (fuel === null)
             throw new MalError(ErrorCode.NETWORK_ERROR, `${call.endpoint} needs more fuel than a simulation allows; set fuelLimit`);
-        const bytes = await this.#bytesAdded(call, signing.sender.account);
-        return { fuel, collateral: BigInt(bytes) * (await this.#price()) };
+        return { fuel, collateral: BigInt(bytes) * price };
     }
 
     async #bytesAdded(call: RegistryWrite, sender: Account): Promise<number> {
@@ -296,17 +293,22 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
     // --- Events --------------------------------------------------------------------
 
     async height(account: Account): Promise<number | null> {
-        try {
-            return Number((await this.#provider.getAccountMetaInfo(account)).height);
-        } catch (error) {
-            if (isNotFound(error)) return null;
-            throw networkError(error, { account, stage: "height" });
-        }
+        const meta = await readOrNull(() => this.#provider.getAccountMetaInfo(account), { account, stage: "height" });
+        return meta && Number(meta.height);
     }
 
     async events(account: Account, fromHeight: number, toHeight: number): Promise<RecordedEvent[]> {
         const events: RecordedEvent[] = [];
         const sentIn = new Map<string, Promise<SentInteractions>>();
+        const sentFor = (tesseractHash: string): Promise<SentInteractions> => {
+            let sent = sentIn.get(tesseractHash);
+            if (!sent) {
+                sent = this.#sent(tesseractHash, account);
+                sent.catch(() => {}); // Rejections surface where they are awaited.
+                sentIn.set(tesseractHash, sent);
+            }
+            return sent;
+        };
         for (let start = fromHeight; start <= toHeight; start += LOG_WINDOW) {
             const end = Math.min(start + LOG_WINDOW - 1, toHeight);
             let logs: EmittedLog[];
@@ -315,18 +317,17 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
             } catch (error) {
                 throw networkError(error, { account, stage: "events", fromHeight: start, toHeight: end });
             }
-            for (const log of logs) {
-                // The node returns every log of an interaction the account took part in, such as one
-                // it paid fees for. Keep only those this registry emitted to the account itself.
-                if (log.logic_id?.toLowerCase() !== this.logicId || log.id?.toLowerCase() !== account) continue;
+            // The node returns every log of an interaction the account took part in, such as one
+            // it paid fees for. Keep only those this registry emitted to the account itself.
+            const emitted = logs.flatMap((log) => {
+                if (accountIdOf(log.logic_id) !== this.logicId || accountIdOf(log.id) !== account) return [];
                 const event = this.#decode(log, account);
-                if (!event) continue;
-                let sent = sentIn.get(log.ts_hash);
-                if (!sent) {
-                    sent = this.#sent(log.ts_hash, account);
-                    sentIn.set(log.ts_hash, sent);
-                }
-                const ixHash = await this.#committed(event, await sent);
+                return event ? [{ log, event }] : [];
+            });
+            // Look up every tesseract in the window at once, then take them in order.
+            for (const { log } of emitted) sentFor(log.ts_hash);
+            for (const { log, event } of emitted) {
+                const ixHash = await this.#committed(event, await sentFor(log.ts_hash));
                 if (ixHash === null) continue;
                 const own = log.participants?.find((participant) => accountIdOf(participant) === account);
                 events.push({ ...event, account, height: Number(own?.height ?? start), ixHash });
@@ -395,7 +396,7 @@ export class MoiAuthorityRegistry implements AuthorityRegistryClient {
                     delegationId: raw.delegation_id as DelegationId,
                     grantId: raw.grant_id as GrantId,
                     delegatorDid: didOf(issuer),
-                    delegateeDid: didOf(toHex(raw.delegatee)),
+                    delegateeDid: didOf(accountFromStored(raw.delegatee)),
                 };
             case "DelegationRevoked":
                 return { name, delegationId: raw.delegation_id as DelegationId };

@@ -45,7 +45,7 @@ const KIND_CODES = { string: 1, number: 2, boolean: 3, strings: 4, numbers: 5 } 
 const KIND_NAMES = ["", "string", "number", "boolean", "strings", "numbers"] as const;
 
 /** One value or a list: strings go in `strings`, numbers in `numbers`, a single value as one item. */
-export interface WireConstraint {
+interface WireConstraint {
     key: string;
     kind: number;
     strings: string[];
@@ -131,7 +131,7 @@ const encodeValue = (value: unknown, schema: PoloSchema): Uint8Array => {
 const encode = (kind: "grant" | "delegation", value: object): Uint8Array => encodeValue(value, schemaOf(kind));
 
 /** A DID as the registry stores it: the account's 32 bytes. */
-export const identifierOf = (did: DID): Uint8Array => hexToBytes(accountOf(did));
+const identifierOf = (did: DID): Uint8Array => hexToBytes(accountOf(did));
 
 /** The parent as the registry stores it: empty at depth 1, where it is the grant. */
 export const wireParentId = (body: Pick<DelegationBody, "depth" | "parentId">): string => (body.depth === 1 ? "" : body.parentId);
