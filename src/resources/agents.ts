@@ -1,10 +1,10 @@
-import { agentCardToJson, buildAgentCard, type AgentCardInput } from "js-moi-agent-registry";
-import type { AgentBackend } from "../backend/backend.js";
-import { ErrorCode, LIMITS } from "../constants.js";
-import { MalError, invalidArgument, isMalError } from "../errors.js";
+import { type AgentCardInput, agentCardToJson, buildAgentCard } from "js-moi-agent-registry";
 import { toAccount, toAgentId, toGrantId } from "../core/ids.js";
+import { ErrorCode, invalidArgument, isMalError, MalError, messageOf, readOnlyClient } from "../errors.js";
+import { LIMITS } from "../limits.js";
+import type { AgentRegistryClient } from "../network/clients.js";
 import type { Account, AgentId, AgentProfile, AgentWriteOverrides, GrantId, Page, PageOptions } from "../types.js";
-import type { GrantsApi } from "./grants.js";
+import type { GrantsResource } from "./grants.js";
 import { pageBounds } from "./paging.js";
 
 /** Uploads an agent card's JSON and returns where it can be fetched, e.g. an IPFS URI. */
@@ -38,10 +38,10 @@ export interface AgentListOptions extends PageOptions {
 }
 
 /** Agents: who an agent is, who owns it, and whether it is switched on. */
-export class AgentsApi {
+export class AgentsResource {
     constructor(
-        private readonly agents: AgentBackend,
-        private readonly grants: GrantsApi,
+        private readonly agents: AgentRegistryClient,
+        private readonly grants: GrantsResource,
         private readonly signer: Account | null,
         private readonly cardUploader: CardUploader | undefined,
     ) {}
@@ -99,7 +99,9 @@ export class AgentsApi {
      * Revocations go first, so a failure part-way leaves less access, never more.
      */
     async retire(
-        agentId: string, options: { readonly revokeGrants?: readonly string[] } = {}, overrides?: AgentWriteOverrides,
+        agentId: string,
+        options: { readonly revokeGrants?: readonly string[] } = {},
+        overrides?: AgentWriteOverrides,
     ): Promise<{ readonly revoked: readonly GrantId[] }> {
         const agent = await this.#owned(agentId);
         const revoked: GrantId[] = [];
@@ -125,7 +127,7 @@ export class AgentsApi {
     }
 
     #sender(): Account {
-        if (!this.signer) throw new MalError(ErrorCode.READ_ONLY_CLIENT, "this client has no signer; connect with a Signer to write");
+        if (!this.signer) throw readOnlyClient();
         return this.signer;
     }
 
@@ -144,7 +146,7 @@ export class AgentsApi {
         try {
             return await this.cardUploader(agentCardToJson(buildAgentCard({ protocol, protocolVersion }, card)));
         } catch (error) {
-            throw new MalError(ErrorCode.UPLOAD_FAILED, `card upload failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+            throw new MalError(ErrorCode.UPLOAD_FAILED, `card upload failed: ${messageOf(error)}`, { cause: error });
         }
     }
 }

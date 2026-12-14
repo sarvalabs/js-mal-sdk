@@ -1,8 +1,8 @@
 // The checks a write must pass before it is sent. They need no network, so a
 // consent screen can run them as the user edits.
 
-import { ErrorCode, LIMITS } from "../constants.js";
-import { MalError, invalidArgument, invalidShape } from "../errors.js";
+import { ErrorCode, invalidArgument, invalidShape, MalError } from "../errors.js";
+import { LIMITS } from "../limits.js";
 import type { CreateDelegationInput, CreateGrantInput, Delegation, Grant } from "../types.js";
 import { toAgentId, toAuthorityId, toDid } from "./ids.js";
 import { checkManifest, checkString, findEscalation, validateScope } from "./scope.js";
@@ -37,7 +37,7 @@ export const validateGrant = (input: CreateGrantInput, now: number = nowInSecond
             seen.add(did);
         });
     } else {
-        toAgentId(input.agentId!);
+        toAgentId(input.agentId);
     }
     validateScope(input.scope);
     const depth = input.maxDelegationDepth;

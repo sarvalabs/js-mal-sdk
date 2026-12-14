@@ -1,20 +1,27 @@
-import { DEFAULT_FUEL_PRICE, type AbstractProvider, type Signer } from "js-moi-sdk";
-import { AgentsApi, type CardUploader } from "./api/agents.js";
-import { DelegationsApi } from "./api/delegations.js";
-import { EventsApi } from "./api/events.js";
-import { GrantsApi } from "./api/grants.js";
-import { RecordStore } from "./api/store.js";
-import type { AgentBackend, RegistryBackend } from "./backend/backend.js";
-import { DEFAULT_AGENT_REGISTRY_LOGIC_ID, DEFAULT_AUTHORITY_LOGIC_ID, DEFAULT_STORAGE_FUND } from "./backend/defaults.js";
-import { MoiAgents } from "./backend/moi-agents.js";
-import { MoiRegistry } from "./backend/moi-registry.js";
-import { ErrorCode } from "./constants.js";
+import { type AbstractProvider, DEFAULT_FUEL_PRICE, type Signer } from "js-moi-sdk";
 import { decide } from "./core/authorize.js";
 import { didOf, toAgentId, toAuthorityId } from "./core/ids.js";
 import { isVerdict, resolveAsWritten, resolveAuthority } from "./core/resolve.js";
-import { MalError, invalidArgument } from "./errors.js";
+import { ErrorCode, invalidArgument, readOnlyClient } from "./errors.js";
+import type { AgentRegistryClient, AuthorityRegistryClient } from "./network/clients.js";
+import { DEFAULT_AGENT_REGISTRY_LOGIC_ID, DEFAULT_AUTHORITY_REGISTRY_LOGIC_ID, DEFAULT_STORAGE_FUND } from "./network/defaults.js";
+import { MoiAgentRegistry } from "./network/moi-agent-registry.js";
+import { MoiAuthorityRegistry } from "./network/moi-authority-registry.js";
+import { AgentsResource, type CardUploader } from "./resources/agents.js";
+import { DelegationsResource } from "./resources/delegations.js";
+import { EventsResource } from "./resources/events.js";
+import { GrantsResource } from "./resources/grants.js";
+import { RecordStore } from "./resources/record-store.js";
 import type {
-    Account, AgentProfile, AuthorityId, AuthorizeOptions, AuthorizeRequest, AuthorizeResult, DID, ResolvedAuthority,
+    Account,
+    AgentId,
+    AgentProfile,
+    AuthorityId,
+    AuthorizeOptions,
+    AuthorizeRequest,
+    AuthorizeResult,
+    DID,
+    ResolvedAuthority,
 } from "./types.js";
 
 export interface DeployOptions {
@@ -26,7 +33,7 @@ export interface DeployOptions {
 
 export interface ConnectOptions {
     /** The AuthorityRegistry logic. Default: `MOI_AUTHORITY_REGISTRY_LOGIC_ID`, or devnet's. */
-    readonly authorityLogicId?: string;
+    readonly authorityRegistryLogicId?: string;
     /** The AgentRegistryLogic. Default: `MOI_AGENT_REGISTRY_LOGIC_ID`, or devnet's. */
     readonly agentRegistryLogicId?: string;
     /** Hosts the agent cards the SDK builds, for `agents.create` and `agents.update`. */
@@ -41,8 +48,8 @@ export interface ConnectOptions {
 
 /** What a client runs on. `Mal.connect` builds one for a MOI network. */
 export interface MalContext {
-    readonly registry: RegistryBackend;
-    readonly agents: AgentBackend;
+    readonly registry: AuthorityRegistryClient;
+    readonly agents: AgentRegistryClient;
     readonly cardUploader?: CardUploader;
     readonly clockSkewSeconds?: number;
     readonly readConcurrency?: number;
@@ -67,13 +74,13 @@ const nonNegativeInteger = (value: number, name: string): number => {
  * ```
  */
 export class Mal {
-    readonly grants: GrantsApi;
-    readonly delegations: DelegationsApi;
-    readonly agents: AgentsApi;
-    readonly events: EventsApi;
+    readonly grants: GrantsResource;
+    readonly delegations: DelegationsResource;
+    readonly agents: AgentsResource;
+    readonly events: EventsResource;
 
-    readonly #registry: RegistryBackend;
-    readonly #agents: AgentBackend;
+    readonly #registry: AuthorityRegistryClient;
+    readonly #agents: AgentRegistryClient;
     readonly #store: RecordStore;
     /** Whether a record was valid when written never changes. */
     readonly #authentic = new Map<AuthorityId, boolean>();
@@ -87,10 +94,10 @@ export class Mal {
             nonNegativeInteger(context.clockSkewSeconds ?? 30, "clockSkewSeconds"),
             Math.max(1, nonNegativeInteger(context.readConcurrency ?? 8, "readConcurrency")),
         );
-        this.grants = new GrantsApi(this.#registry, this.#store, this.#agents);
-        this.delegations = new DelegationsApi(this.#registry, this.#store);
-        this.agents = new AgentsApi(this.#agents, this.grants, this.#registry.account, context.cardUploader);
-        this.events = new EventsApi(this.#registry, (id) => this.isAuthentic(id));
+        this.grants = new GrantsResource(this.#registry, this.#store, this.#agents);
+        this.delegations = new DelegationsResource(this.#registry, this.#store);
+        this.agents = new AgentsResource(this.#agents, this.grants, this.#registry.account, context.cardUploader);
+        this.events = new EventsResource(this.#registry, (id) => this.isAuthentic(id));
     }
 
     /**
@@ -106,11 +113,14 @@ export class Mal {
         } catch {
             throw invalidArgument("connect the signer to a provider first");
         }
-        const authorityLogicId = options.authorityLogicId ?? DEFAULT_AUTHORITY_LOGIC_ID;
-        const fuelPrice = options.fuelPrice ?? DEFAULT_FUEL_PRICE;
+        const {
+            authorityRegistryLogicId = DEFAULT_AUTHORITY_REGISTRY_LOGIC_ID,
+            agentRegistryLogicId = DEFAULT_AGENT_REGISTRY_LOGIC_ID,
+            fuelPrice = DEFAULT_FUEL_PRICE,
+        } = options;
         const [registry, agents] = await Promise.all([
-            MoiRegistry.open(authorityLogicId, provider, signer, { fuelPrice }),
-            MoiAgents.open(options.agentRegistryLogicId ?? DEFAULT_AGENT_REGISTRY_LOGIC_ID, provider, signer, { fuelPrice }),
+            MoiAuthorityRegistry.open(authorityRegistryLogicId, provider, signer, { fuelPrice }),
+            MoiAgentRegistry.open(agentRegistryLogicId, provider, signer, { fuelPrice }),
         ]);
         const { cardUploader, clockSkewSeconds, readConcurrency } = options;
         return new Mal({ registry, agents, cardUploader, clockSkewSeconds, readConcurrency });
@@ -118,7 +128,7 @@ export class Mal {
 
     /** Deploys a new AuthorityRegistry v2, for tests and private networks. */
     static deploy(signer: Signer, options: DeployOptions = {}): Promise<{ readonly logicId: Account; readonly hash: string }> {
-        return MoiRegistry.deploy(signer, {
+        return MoiAuthorityRegistry.deploy(signer, {
             fuelPrice: options.fuelPrice ?? DEFAULT_FUEL_PRICE,
             storageFund: options.storageFund ?? DEFAULT_STORAGE_FUND,
         });
@@ -126,7 +136,7 @@ export class Mal {
 
     /** The signer's DID. */
     did(): DID {
-        if (!this.#registry.account) throw new MalError(ErrorCode.READ_ONLY_CLIENT, "this client has no signer");
+        if (!this.#registry.account) throw readOnlyClient();
         return didOf(this.#registry.account);
     }
 
@@ -147,7 +157,7 @@ export class Mal {
      * throw, and are never an allow.
      */
     async authorize(request: AuthorizeRequest, options: AuthorizeOptions = {}): Promise<AuthorizeResult> {
-        let agentId;
+        let agentId: AgentId | undefined;
         try {
             agentId = request.agentId === undefined ? undefined : toAgentId(request.agentId);
         } catch {

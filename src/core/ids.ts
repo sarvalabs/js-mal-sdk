@@ -25,7 +25,7 @@ export interface ParsedId {
 export const toAccount = (value: string): Account => {
     const match = HEX64.exec(String(value));
     if (!match) throw invalidArgument(`not an account: ${value}`);
-    return `0x${match[1]!.toLowerCase()}`;
+    return `0x${match[1].toLowerCase()}`;
 };
 
 export const isDid = (value: unknown): value is DID => typeof value === "string" && MOI_DID.test(value);
@@ -37,7 +37,7 @@ export const didOf = (account: string): DID => `did:moi:${toAccount(account).sli
 export const accountOf = (did: string): Account => {
     const match = MOI_DID.exec(String(did));
     if (!match) throw invalidArgument(`not a did:moi DID: ${did}`);
-    return `0x${match[1]!.toLowerCase()}`;
+    return `0x${match[1].toLowerCase()}`;
 };
 
 /** A DID in its canonical lowercase form. */
@@ -47,7 +47,7 @@ export const parseId = (id: string): ParsedId => {
     const match = RECORD_ID.exec(String(id));
     const seq = Number(match?.[3]);
     if (!match || !Number.isSafeInteger(seq)) throw invalidArgument(`not a grant or delegation id: ${id}`);
-    return { kind: match[1] === "grt" ? "grant" : "delegation", owner: `0x${match[2]!.toLowerCase()}`, seq };
+    return { kind: match[1] === "grt" ? "grant" : "delegation", owner: `0x${match[2].toLowerCase()}`, seq };
 };
 
 export const buildId = <K extends RecordKind>(kind: K, owner: string, seq: number): K extends "grant" ? GrantId : DelegationId =>

@@ -1,15 +1,15 @@
-import type { AgentBackend, RegistryBackend } from "../backend/backend.js";
-import { ErrorCode, LIMITS } from "../constants.js";
-import { MalError } from "../errors.js";
 import { didOf, parseId, toAgentId, toDid, toGrantId } from "../core/ids.js";
 import { validateGrant } from "../core/validate.js";
+import { ErrorCode, MalError } from "../errors.js";
+import { LIMITS } from "../limits.js";
+import type { AgentRegistryClient, AuthorityRegistryClient } from "../network/clients.js";
 import type { Account, CreateGrantInput, DID, Grant, GrantId, Page, WriteResult } from "../types.js";
-import { listIssued, type ListOptions } from "./paging.js";
-import type { RecordStore } from "./store.js";
-import { writeMethod, type WriteMethod } from "./write-method.js";
+import { type ListOptions, listIssued } from "./paging.js";
+import type { RecordStore } from "./record-store.js";
+import { type WriteMethod, writeMethod } from "./write-method.js";
 
 /** Grants: the root of authority. The grantor is always the signer. */
-export class GrantsApi {
+export class GrantsResource {
     /** Writes a grant. Fails with INVALID_SHAPE, AGENT_NOT_REGISTERED, AGENT_NOT_ACTIVE or INSUFFICIENT_FUNDS. */
     readonly create: WriteMethod<CreateGrantInput, WriteResult & { readonly grantId: GrantId }>;
     /**
@@ -19,16 +19,27 @@ export class GrantsApi {
     readonly revoke: WriteMethod<string, WriteResult>;
 
     constructor(
-        private readonly registry: RegistryBackend,
+        private readonly registry: AuthorityRegistryClient,
         private readonly store: RecordStore,
-        private readonly agents: AgentBackend,
+        private readonly agents: AgentRegistryClient,
     ) {
-        this.create = writeMethod(registry, (input) => this.#prepareCreate(input), ({ hash, fuelUsed, id }) => ({
-            grantId: id as GrantId, hash, fuelUsed,
-        }));
-        this.revoke = writeMethod(registry, (grantId, sender) => this.#prepareRevoke(toGrantId(grantId), sender), ({ hash, fuelUsed }) => ({
-            hash, fuelUsed,
-        }));
+        this.create = writeMethod(
+            registry,
+            (input) => this.#prepareCreate(input),
+            ({ hash, fuelUsed, id }) => ({
+                grantId: id as GrantId,
+                hash,
+                fuelUsed,
+            }),
+        );
+        this.revoke = writeMethod(
+            registry,
+            (grantId, sender) => this.#prepareRevoke(toGrantId(grantId), sender),
+            ({ hash, fuelUsed }) => ({
+                hash,
+                fuelUsed,
+            }),
+        );
     }
 
     /** The grant, or null when nothing is stored under the id. */
@@ -56,11 +67,15 @@ export class GrantsApi {
 
     async #prepareCreate(input: CreateGrantInput) {
         validateGrant(input, this.registry.now());
-        const grantees = input.grantees ? input.grantees.map(toDid) : [await this.#agentDid(input.agentId!)];
+        const grantees = input.grantees !== undefined ? input.grantees.map(toDid) : [await this.#agentDid(input.agentId)];
         return {
             endpoint: "CreateGrant" as const,
             body: {
-                context: input.context, grantees, scope: input.scope, maxDelegationDepth: input.maxDelegationDepth, expiresAt: input.expiresAt,
+                context: input.context,
+                grantees,
+                scope: input.scope,
+                maxDelegationDepth: input.maxDelegationDepth,
+                expiresAt: input.expiresAt,
             },
         };
     }

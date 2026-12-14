@@ -1,8 +1,8 @@
 // Everything about a scope: its shape, whether one narrows another, whether a
 // request falls inside it, and whether it fits a service's manifest.
 
-import { LIMITS } from "../constants.js";
 import { invalidShape } from "../errors.js";
+import { LIMITS } from "../limits.js";
 import type { AuthorityManifest, Breach, ConstraintValue, ScopeEntry } from "../types.js";
 
 const encoder = new TextEncoder();
@@ -28,7 +28,8 @@ const checkConstraint = (value: ConstraintValue, path: string): void => {
     if (typeof value !== "object" || value === null || !KINDS.has(value.kind)) throw invalidShape(path, "has an unknown kind");
     switch (value.kind) {
         case "string":
-            return checkString(value.value, `${path}.value`);
+            checkString(value.value, `${path}.value`);
+            return;
         case "number":
             if (!isU64(value.value)) throw invalidShape(`${path}.value`, "must be a non-negative safe integer");
             return;
@@ -36,8 +37,9 @@ const checkConstraint = (value: ConstraintValue, path: string): void => {
             if (typeof value.value !== "boolean") throw invalidShape(`${path}.value`, "must be a boolean");
             return;
         case "strings":
-            checkList(value.value, `${path}.value`, 0, LIMITS.maxListValues, "values")
-                .forEach((item, i) => checkString(item, `${path}.value[${i}]`));
+            checkList(value.value, `${path}.value`, 0, LIMITS.maxListValues, "values").forEach((item, i) => {
+                checkString(item, `${path}.value[${i}]`);
+            });
             return;
         case "numbers":
             checkList(value.value, `${path}.value`, 0, LIMITS.maxListValues, "values").forEach((item, i) => {
@@ -55,10 +57,17 @@ const scopeBytes = (scope: readonly ScopeEntry[]): number => {
         for (const [key, constraint] of Object.entries(entry.constraints)) {
             total += byteLength(key);
             switch (constraint.kind) {
-                case "string": total += byteLength(constraint.value); break;
-                case "strings": for (const item of constraint.value) total += byteLength(item); break;
-                case "numbers": total += 8 * constraint.value.length; break;
-                default: total += 8;
+                case "string":
+                    total += byteLength(constraint.value);
+                    break;
+                case "strings":
+                    for (const item of constraint.value) total += byteLength(item);
+                    break;
+                case "numbers":
+                    total += 8 * constraint.value.length;
+                    break;
+                default:
+                    total += 8;
             }
         }
     }
@@ -88,7 +97,7 @@ export const validateScope = (scope: readonly ScopeEntry[], path = "scope"): voi
         }
         for (const key of keys) {
             checkString(key, `${at}.constraints key`);
-            checkConstraint(entry.constraints[key]!, `${at}.constraints.${key}`);
+            checkConstraint(entry.constraints[key], `${at}.constraints.${key}`);
         }
     });
     if (scopeBytes(scope) > LIMITS.maxScopeBytes) throw invalidShape(path, `must be at most ${LIMITS.maxScopeBytes} bytes`);
@@ -100,10 +109,14 @@ export const validateScope = (scope: readonly ScopeEntry[], path = "scope"): voi
 export const constraintWithin = (child: ConstraintValue, parent: ConstraintValue): boolean => {
     if (child.kind !== parent.kind) return false;
     switch (child.kind) {
-        case "number": return child.value <= (parent.value as number);
-        case "strings": return child.value.every((item) => (parent.value as readonly string[]).includes(item));
-        case "numbers": return child.value.every((item) => (parent.value as readonly number[]).includes(item));
-        default: return child.value === parent.value;
+        case "number":
+            return child.value <= (parent.value as number);
+        case "strings":
+            return child.value.every((item) => (parent.value as readonly string[]).includes(item));
+        case "numbers":
+            return child.value.every((item) => (parent.value as readonly number[]).includes(item));
+        default:
+            return child.value === parent.value;
     }
 };
 
@@ -131,14 +144,17 @@ export interface Escalation {
  * child entry must sit inside one parent entry, and it must expire no later.
  */
 export const findEscalation = (
-    child: readonly ScopeEntry[], childExpiresAt: number, parent: readonly ScopeEntry[], parentExpiresAt: number,
+    child: readonly ScopeEntry[],
+    childExpiresAt: number,
+    parent: readonly ScopeEntry[],
+    parentExpiresAt: number,
 ): Escalation | null => {
     if (childExpiresAt > parentExpiresAt) return { path: "expiresAt", reason: "is later than the parent's" };
     for (const [i, entry] of child.entries()) {
-        const reasons = parent.map((candidate) => entryEscalation(entry, candidate));
-        if (reasons.includes(null)) continue;
-        const sameResource = parent.findIndex((candidate) => candidate.resource === entry.resource);
-        return { path: `scope[${i}]`, reason: sameResource < 0 ? `resource ${entry.resource} is not in the parent` : reasons[sameResource]! };
+        if (parent.some((candidate) => entryEscalation(entry, candidate) === null)) continue;
+        const sameResource = parent.find((candidate) => candidate.resource === entry.resource);
+        const reason = sameResource ? entryEscalation(entry, sameResource) : null;
+        return { path: `scope[${i}]`, reason: reason ?? `resource ${entry.resource} is not in the parent` };
     }
     return null;
 };
@@ -178,14 +194,23 @@ const breach = (key: string, constraint: ConstraintValue, value: unknown): strin
  * so a service can explain the refusal in the terms that matter to it.
  */
 export const findBreaches = (
-    scope: readonly ScopeEntry[], resource: string, action: string, values: Readonly<Record<string, unknown>> = {},
+    scope: readonly ScopeEntry[],
+    resource: string,
+    action: string,
+    values: Readonly<Record<string, unknown>> = {},
 ): { readonly reason: string; readonly breaches: readonly Breach[] } | null => {
     const entry = scope.find((candidate) => candidate.resource === resource && candidate.actions.includes(action));
     if (!entry) return { reason: `${action} on ${resource} is not granted`, breaches: [] };
-    const breaches = Object.keys(entry.constraints).sort().flatMap((constraint) => {
-        const reason = breach(constraint, entry.constraints[constraint], Object.hasOwn(values, constraint) ? values[constraint] : undefined);
-        return reason ? [{ constraint, reason }] : [];
-    });
+    const breaches = Object.keys(entry.constraints)
+        .sort()
+        .flatMap((constraint) => {
+            const reason = breach(
+                constraint,
+                entry.constraints[constraint],
+                Object.hasOwn(values, constraint) ? values[constraint] : undefined,
+            );
+            return reason ? [{ constraint, reason }] : [];
+        });
     return breaches.length ? { reason: breaches.map((b) => b.reason).join("; "), breaches } : null;
 };
 

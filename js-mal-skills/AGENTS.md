@@ -6,7 +6,7 @@
 
 Every claim must match the SDK source in `../src/`. Never edit from memory or from the docs.
 
-1. Grep the symbol in `src/`: exports in `src/index.ts`, types in `src/types.ts`, codes and limits in `src/constants.ts`, behavior in `src/api/` and `src/core/`.
+1. Grep the symbol in `src/`: exports in `src/index.ts`, types in `src/types.ts`, codes in `src/errors.ts`, limits in `src/limits.ts`, behavior in `src/api/` and `src/core/`.
 2. Use the exact name, signature and return type from the source.
 3. Run any example you add against the built SDK before committing it.
 

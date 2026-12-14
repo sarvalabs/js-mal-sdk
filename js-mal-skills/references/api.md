@@ -1,6 +1,6 @@
 # API
 
-Verified against js-mal-sdk 0.1.0-rc2, in `src/mal.ts`, `src/api/*.ts`, `src/types.ts`.
+Verified against js-mal-sdk 0.1.0-rc2, in `src/mal.ts`, `src/resources/*.ts`, `src/types.ts`.
 
 Every write on grants and delegations takes `overrides?: WriteOverrides` last and has an `.estimate(sameArgs)` returning `Estimate`. Agent writes take `overrides?: AgentWriteOverrides` and have no estimate.
 
@@ -12,7 +12,7 @@ Mal.deploy(signer: Signer, options?: { fuelPrice?: number; storageFund?: bigint 
 mal.did(): DID                                    // READ_ONLY_CLIENT without a signer
 ```
 
-`ConnectOptions`: `authorityLogicId`, `agentRegistryLogicId` (both default to devnet's), `cardUploader: (cardJson: string) => Promise<string>`, `clockSkewSeconds` (30), `readConcurrency` (8), `fuelPrice` (50).
+`ConnectOptions`: `authorityRegistryLogicId`, `agentRegistryLogicId` (both default to devnet's), `cardUploader: (cardJson: string) => Promise<string>`, `clockSkewSeconds` (30), `readConcurrency` (8), `fuelPrice` (50).
 
 ## Agents
 

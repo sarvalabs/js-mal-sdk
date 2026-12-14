@@ -1,6 +1,6 @@
 # Writes
 
-Verified against js-mal-sdk 0.1.0-rc2, in `src/backend/writer.ts`, `src/core/storage.ts`, `src/types.ts`.
+Verified against js-mal-sdk 0.1.0-rc2, in `src/network/interaction.ts`, `src/core/storage-cost.ts`, `src/types.ts`.
 
 ## Costs
 

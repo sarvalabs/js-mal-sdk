@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
-import { ErrorCode, Mal, didOf } from "../dist/index.js";
-import { MemoryAgents, MemoryChain, MemoryRegistry, testNetwork } from "./helpers/memory-network.js";
+import { didOf, ErrorCode, Mal } from "../dist/index.js";
+import { MemoryAgentRegistry, MemoryAuthorityRegistry, MemoryChain, testNetwork } from "./helpers/memory-network.js";
 
 const DAY = 86_400;
 const CONTEXT = "orchard.example";
@@ -23,12 +23,24 @@ beforeEach(() => {
     bot = t.as(agent);
 });
 
-const grant = (overrides = {}) => alice.grants.create({
-    context: CONTEXT, grantees: [didOf(agent)], scope: buy(), maxDelegationDepth: 2, expiresAt: t.now() + DAY, ...overrides,
-});
+const grant = (overrides = {}) =>
+    alice.grants.create({
+        context: CONTEXT,
+        grantees: [didOf(agent)],
+        scope: buy(),
+        maxDelegationDepth: 2,
+        expiresAt: t.now() + DAY,
+        ...overrides,
+    });
 
 const request = (ref, overrides = {}) => ({
-    ref, agentDid: didOf(agent), context: CONTEXT, resource: "orchard:order", action: "buy", values: { max_total: 900 }, ...overrides,
+    ref,
+    agentDid: didOf(agent),
+    context: CONTEXT,
+    resource: "orchard:order",
+    action: "buy",
+    values: { max_total: 900 },
+    ...overrides,
 });
 
 describe("grants", () => {
@@ -75,7 +87,10 @@ describe("grants", () => {
     it("lists the grants about to expire", async () => {
         const { grantId: soon } = await grant({ expiresAt: t.now() + 60 });
         await grant();
-        assert.deepEqual((await alice.grants.expiring(user, t.now() + 3600)).map((g) => g.grantId), [soon]);
+        assert.deepEqual(
+            (await alice.grants.expiring(user, t.now() + 3600)).map((g) => g.grantId),
+            [soon],
+        );
     });
 
     it("refuses writes from a client without a signer", async () => {
@@ -106,7 +121,11 @@ describe("authorize", () => {
             const { grantId } = await grant();
             const result = await alice.authorize(request(grantId, change), { requireAgent: false });
             assert.equal(result.code, expected);
-            if (change.values) assert.deepEqual(result.breaches?.map((b) => b.constraint), ["max_total"]);
+            if (change.values)
+                assert.deepEqual(
+                    result.breaches?.map((b) => b.constraint),
+                    ["max_total"],
+                );
         });
     }
 
@@ -131,19 +150,28 @@ describe("authorize", () => {
 });
 
 describe("delegations", () => {
-    const sub = t => t.newAccount();
+    const sub = (t) => t.newAccount();
 
     it("narrows a grant down a chain that authorizes end to end", async () => {
         const { grantId } = await grant();
         const helper = sub(t);
         const { delegationId } = await bot.delegations.create({
-            parentId: grantId, delegateeDid: didOf(helper), scope: buy(300), canDelegate: true, expiresAt: t.now() + 3600,
+            parentId: grantId,
+            delegateeDid: didOf(helper),
+            scope: buy(300),
+            canDelegate: true,
+            expiresAt: t.now() + 3600,
         });
         const helperClient = t.as(helper);
         const { delegationId: leaf } = await helperClient.delegations.create({
-            parentId: delegationId, delegateeDid: didOf(other), scope: buy(100), expiresAt: t.now() + 60,
+            parentId: delegationId,
+            delegateeDid: didOf(other),
+            scope: buy(100),
+            expiresAt: t.now() + 60,
         });
-        const allowed = await alice.authorize(request(leaf, { agentDid: didOf(other), values: { max_total: 100 } }), { requireAgent: false });
+        const allowed = await alice.authorize(request(leaf, { agentDid: didOf(other), values: { max_total: 100 } }), {
+            requireAgent: false,
+        });
         assert.deepEqual(allowed.authority.chain, [leaf, delegationId, grantId]);
         const over = await alice.authorize(request(leaf, { agentDid: didOf(other), values: { max_total: 101 } }), { requireAgent: false });
         assert.equal(over.code, ErrorCode.OUT_OF_SCOPE);
@@ -171,7 +199,10 @@ describe("delegations", () => {
     it("refuses to pass on what cannot be passed on", async () => {
         const { grantId } = await grant();
         const { delegationId } = await bot.delegations.create({
-            parentId: grantId, delegateeDid: didOf(other), scope: buy(300), expiresAt: t.now() + 3600,
+            parentId: grantId,
+            delegateeDid: didOf(other),
+            scope: buy(300),
+            expiresAt: t.now() + 3600,
         });
         const next = { parentId: delegationId, delegateeDid: didOf(user), scope: buy(100), expiresAt: t.now() + 60 };
         await assert.rejects(t.as(other).delegations.create(next), code(ErrorCode.DELEGATION_NOT_PERMITTED));
@@ -190,7 +221,10 @@ describe("delegations", () => {
     it("revokes only by the delegator", async () => {
         const { grantId } = await grant();
         const { delegationId } = await bot.delegations.create({
-            parentId: grantId, delegateeDid: didOf(other), scope: buy(300), expiresAt: t.now() + 3600,
+            parentId: grantId,
+            delegateeDid: didOf(other),
+            scope: buy(300),
+            expiresAt: t.now() + 3600,
         });
         await assert.rejects(alice.delegations.revoke(delegationId), code(ErrorCode.NOT_AUTHORIZED_TO_REVOKE));
         await bot.delegations.revoke(delegationId);
@@ -200,7 +234,14 @@ describe("delegations", () => {
 });
 
 describe("agents", () => {
-    const card = { name: "Shopper", description: "Buys groceries", version: "1.0.0", url: "https://shopper.example", protocol: "a2a", protocolVersion: "0.3.0" };
+    const card = {
+        name: "Shopper",
+        description: "Buys groceries",
+        version: "1.0.0",
+        url: "https://shopper.example",
+        protocol: "a2a",
+        protocolVersion: "0.3.0",
+    };
 
     it("registers with an uploaded card, and grants to it", async () => {
         const { agentId } = await alice.agents.create({ ...card, wallet: agent });
@@ -248,7 +289,10 @@ describe("agents", () => {
     });
 
     it("needs an uploader to build a card", async () => {
-        const plain = new Mal({ registry: new MemoryRegistry(new MemoryChain(0), user), agents: new MemoryAgents(new MemoryChain(0), user) });
+        const plain = new Mal({
+            registry: new MemoryAuthorityRegistry(new MemoryChain(0), user),
+            agents: new MemoryAgentRegistry(new MemoryChain(0), user),
+        });
         await assert.rejects(plain.agents.create({ ...card, wallet: agent }), code(ErrorCode.UPLOADER_REQUIRED));
     });
 });
@@ -257,22 +301,33 @@ describe("authenticity and events", () => {
     /** A delegation written straight to the registry, past the SDK's checks. */
     const forge = async (chain, grantId) => {
         const mallory = `0x${"66".repeat(32)}`;
-        const { id } = await new MemoryRegistry(chain, mallory).write({
+        const { id } = await new MemoryAuthorityRegistry(chain, mallory).write({
             endpoint: "CreateDelegation",
-            body: { grantId, parentId: grantId, depth: 1, delegateeDid: didOf(mallory), scope: buy(), canDelegate: false, expiresAt: chain.now + 60 },
+            body: {
+                grantId,
+                parentId: grantId,
+                depth: 1,
+                delegateeDid: didOf(mallory),
+                scope: buy(),
+                canDelegate: false,
+                expiresAt: chain.now + 60,
+            },
         });
         return { id, mallory };
     };
 
     it("tells a forged record from a genuine one, before and after revocation", async () => {
         const chain = new MemoryChain(1_800_000_000);
-        const mal = new Mal({ registry: new MemoryRegistry(chain, user), agents: new MemoryAgents(chain, user) });
+        const mal = new Mal({ registry: new MemoryAuthorityRegistry(chain, user), agents: new MemoryAgentRegistry(chain, user) });
         const { grantId } = await mal.grants.create({ ...grantInput(chain.now), grantees: [didOf(agent)] });
         const { id: forged, mallory } = await forge(chain, grantId);
 
         assert.equal(await mal.isAuthentic(grantId), true);
         assert.equal(await mal.isAuthentic(forged), false);
-        assert.equal((await mal.authorize(request(forged, { agentDid: didOf(mallory) }), { requireAgent: false })).code, ErrorCode.BROKEN_CHAIN);
+        assert.equal(
+            (await mal.authorize(request(forged, { agentDid: didOf(mallory) }), { requireAgent: false })).code,
+            ErrorCode.BROKEN_CHAIN,
+        );
 
         await mal.grants.revoke(grantId);
         assert.equal(await mal.isAuthentic(grantId), true, "revocation doesn't change what was valid when written");
@@ -281,7 +336,10 @@ describe("authenticity and events", () => {
         for await (const event of mal.events.list({ account: mallory })) all.push(event);
         const verified = [];
         for await (const event of mal.events.list({ account: mallory, verified: true })) verified.push(event);
-        assert.deepEqual(all.map((e) => e.name), ["DelegationCreated"]);
+        assert.deepEqual(
+            all.map((e) => e.name),
+            ["DelegationCreated"],
+        );
         assert.deepEqual(verified, []);
     });
 
@@ -290,7 +348,13 @@ describe("authenticity and events", () => {
         await alice.grants.revoke(grantId);
         const events = [];
         for await (const event of alice.events.list({ account: user, verified: true })) events.push(event);
-        assert.deepEqual(events.map((e) => [e.name, e.height]), [["GrantCreated", 0], ["GrantRevoked", 1]]);
+        assert.deepEqual(
+            events.map((e) => [e.name, e.height]),
+            [
+                ["GrantCreated", 0],
+                ["GrantRevoked", 1],
+            ],
+        );
     });
 
     it("watches for new events", async () => {

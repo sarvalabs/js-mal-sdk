@@ -1,6 +1,6 @@
-import type { RegistryBackend } from "../backend/backend.js";
-import { invalidArgument, networkError, type MalError } from "../errors.js";
 import { toAccount } from "../core/ids.js";
+import { invalidArgument, type MalError, networkError } from "../errors.js";
+import type { AuthorityRegistryClient } from "../network/clients.js";
 import type { Account, AuthorityId, RecordedEvent } from "../types.js";
 
 export interface EventListOptions {
@@ -37,9 +37,9 @@ const subject = (event: RecordedEvent): AuthorityId => ("delegationId" in event 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The registry's events, read from the history of the account that wrote them. */
-export class EventsApi {
+export class EventsResource {
     constructor(
-        private readonly registry: RegistryBackend,
+        private readonly registry: AuthorityRegistryClient,
         private readonly isAuthentic: (id: AuthorityId) => Promise<boolean>,
     ) {}
 
@@ -74,7 +74,12 @@ export class EventsApi {
                     const height = await this.registry.height(account);
                     next ??= height === null ? 0 : height + 1;
                     if (height !== null && height >= next) {
-                        for await (const event of this.list({ account, fromHeight: next, toHeight: height, verified: options.verified ?? false })) {
+                        for await (const event of this.list({
+                            account,
+                            fromHeight: next,
+                            toHeight: height,
+                            verified: options.verified ?? false,
+                        })) {
                             if (stopped) return;
                             next = event.height;
                             await onEvent(event);

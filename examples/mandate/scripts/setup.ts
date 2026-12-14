@@ -68,7 +68,7 @@ if (balance < 8n * KMOI) {
 
 // The AuthorityRegistry: one deploy per network, by the host. Mal.deploy publishes js-mal-sdk's own contract.
 // An id that's missing on this network, or isn't a v2 registry (an older demo's), gets a new one.
-const isRegistry = (id: string) => Mal.connect(provider, { authorityLogicId: id }).then(() => true, (error) => {
+const isRegistry = (id: string) => Mal.connect(provider, { authorityRegistryLogicId: id }).then(() => true, (error) => {
     if (isMalError(error, ErrorCode.INVALID_ARGUMENT)) return false;
     throw error;
 });

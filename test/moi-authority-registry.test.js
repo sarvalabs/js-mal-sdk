@@ -1,26 +1,33 @@
-// The MOI registry backend against a stubbed node, replaying logs recorded on devnet.
+// MoiAuthorityRegistry against a stubbed node, replaying logs recorded on devnet.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-
-import { MoiRegistry } from "../dist/backend/moi-registry.js";
 import { REGISTRY_MANIFEST } from "../dist/index.js";
+import { MoiAuthorityRegistry } from "../dist/network/moi-authority-registry.js";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/devnet-logs.json", import.meta.url), "utf8"));
 
 /** A node that serves one recording. Anything else it is asked reads as never written. */
-const nodeFor = ({ logs, tesseracts, receipts }) => new Proxy({
-    getLogicManifest: async () => REGISTRY_MANIFEST,
-    getLogs: async () => logs,
-    getTesseract: async (_withIxns, _withCommit, { tesseract_hash }) => tesseracts[tesseract_hash],
-    getInteractionReceipt: async (hash) => receipts[hash],
-}, {
-    get: (target, name) => target[name] ?? (async () => { throw new Error("key not found"); }),
-});
+const nodeFor = ({ logs, tesseracts, receipts }) =>
+    new Proxy(
+        {
+            getLogicManifest: async () => REGISTRY_MANIFEST,
+            getLogs: async () => logs,
+            getTesseract: async (_withIxns, _withCommit, { tesseract_hash }) => tesseracts[tesseract_hash],
+            getInteractionReceipt: async (hash) => receipts[hash],
+        },
+        {
+            get: (target, name) =>
+                target[name] ??
+                (async () => {
+                    throw new Error("key not found");
+                }),
+        },
+    );
 
 const eventsOf = async (recording) => {
-    const registry = await MoiRegistry.open(fixture.registry, nodeFor(recording), null, { fuelPrice: 1 });
+    const registry = await MoiAuthorityRegistry.open(fixture.registry, nodeFor(recording), null, { fuelPrice: 1 });
     return registry.events(recording.account, 0, 9);
 };
 

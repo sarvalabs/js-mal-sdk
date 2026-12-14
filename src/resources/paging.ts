@@ -1,9 +1,9 @@
-import type { RegistryBackend } from "../backend/backend.js";
-import { ErrorCode, LIMITS } from "../constants.js";
-import { buildId, toAccount, type RecordKind } from "../core/ids.js";
-import { invalidArgument, isMalError } from "../errors.js";
+import { buildId, type RecordKind, toAccount } from "../core/ids.js";
+import { ErrorCode, invalidArgument, isMalError } from "../errors.js";
+import { LIMITS } from "../limits.js";
+import type { AuthorityRegistryClient } from "../network/clients.js";
 import type { DelegationId, GrantId, Page, PageOptions } from "../types.js";
-import type { RecordStore } from "./store.js";
+import type { RecordStore } from "./record-store.js";
 
 export interface ListOptions extends PageOptions {
     /** Load each record too. Records the SDK can't decode are left out. */
@@ -24,7 +24,7 @@ export const pageBounds = (options: PageOptions, max: number): { offset: number;
  * count; with `withRecords`, each record is loaded with `load`.
  */
 export const listIssued = async <K extends RecordKind, R>(
-    registry: RegistryBackend,
+    registry: AuthorityRegistryClient,
     store: RecordStore,
     kind: K,
     account: string,
@@ -36,9 +36,11 @@ export const listIssued = async <K extends RecordKind, R>(
     const total = await registry.count(kind, owner);
     const ids = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => buildId(kind, owner, offset + i + 1));
     if (!options.withRecords) return { items: ids, total };
-    const records = await store.map(ids, (id) => load(id).catch((error: unknown) => {
-        if (isMalError(error, ErrorCode.BROKEN_CHAIN)) return null;
-        throw error;
-    }));
+    const records = await store.map(ids, (id) =>
+        load(id).catch((error: unknown) => {
+            if (isMalError(error, ErrorCode.BROKEN_CHAIN)) return null;
+            throw error;
+        }),
+    );
     return { items: records.filter((record): record is Awaited<R> & {} => record !== null), total };
 };

@@ -8,9 +8,8 @@
 
 import { bytesToHex, ElementDescriptor, hexToBytes, Schema } from "js-moi-sdk";
 import { Depolorizer, Polorizer, type Schema as PoloSchema } from "js-polo";
+import { ErrorCode, MalError } from "../errors.js";
 import { REGISTRY_MANIFEST } from "../manifest.js";
-import { ErrorCode } from "../constants.js";
-import { MalError } from "../errors.js";
 import type { AuthorityId, ConstraintValue, DID, GrantId, ScopeEntry } from "../types.js";
 import { accountOf, didOf } from "./ids.js";
 
@@ -63,11 +62,20 @@ export interface WireScopeEntry {
 const toWireConstraint = (key: string, value: ConstraintValue): WireConstraint => {
     const wire: WireConstraint = { key, kind: KIND_CODES[value.kind], strings: [], numbers: [], flag: false };
     switch (value.kind) {
-        case "string": wire.strings = [value.value]; break;
-        case "number": wire.numbers = [value.value]; break;
-        case "boolean": wire.flag = value.value; break;
-        case "strings": wire.strings = [...value.value]; break;
-        case "numbers": wire.numbers = [...value.value];
+        case "string":
+            wire.strings = [value.value];
+            break;
+        case "number":
+            wire.numbers = [value.value];
+            break;
+        case "boolean":
+            wire.flag = value.value;
+            break;
+        case "strings":
+            wire.strings = [...value.value];
+            break;
+        case "numbers":
+            wire.numbers = [...value.value];
     }
     return wire;
 };
@@ -99,7 +107,12 @@ type Fields = Record<string, PoloSchema>;
  * encoded the same way. The SDK always sends every field, so every field is stored.
  */
 const documentFields = (value: Record<string, unknown>, schema: PoloSchema): Record<string, Uint8Array> =>
-    Object.fromEntries(Object.entries(schema.fields as Fields).map(([field, fieldSchema]) => [field, encodeValue(value[field], fieldSchema)]));
+    Object.fromEntries(
+        Object.entries(schema.fields as Fields).map(([field, fieldSchema]) => [field, encodeValue(value[field], fieldSchema)]),
+    );
+
+/** A scalar or list the schema describes; the scope was validated before it is encoded. */
+type PoloValue = Parameters<Polorizer["polorize"]>[0];
 
 const encodeValue = (value: unknown, schema: PoloSchema): Uint8Array => {
     const polorizer = new Polorizer();
@@ -110,7 +123,7 @@ const encodeValue = (value: unknown, schema: PoloSchema): Uint8Array => {
         for (const item of value as Record<string, unknown>[]) polorizer.polorizeDocument(documentFields(item, items));
         return polorizer.packed();
     } else {
-        polorizer.polorize(value as never, schema);
+        polorizer.polorize(value as PoloValue, schema);
     }
     return polorizer.bytes();
 };
@@ -164,7 +177,8 @@ const text = (raw: unknown, field: string): string => (typeof raw === "string" ?
 const did = (raw: unknown, field: string): DID =>
     raw instanceof Uint8Array && raw.length === 32 ? didOf(bytesToHex(raw)) : malformed(`${field} is not an account`);
 
-const list = (raw: unknown, field: string): unknown[] => (raw == null ? [] : Array.isArray(raw) ? raw : malformed(`${field} is not a list`));
+const list = (raw: unknown, field: string): unknown[] =>
+    raw == null ? [] : Array.isArray(raw) ? raw : malformed(`${field} is not a list`);
 
 const constraintOf = (raw: Record<string, unknown>, field: string): ConstraintValue => {
     const kind = KIND_NAMES[u64(raw.kind, `${field}.kind`)] || malformed(`${field} has an unknown kind`);
@@ -174,13 +188,18 @@ const constraintOf = (raw: Record<string, unknown>, field: string): ConstraintVa
     const usesNumbers = kind === "number" || kind === "numbers";
     const stray = (!usesStrings && strings.length > 0) || (!usesNumbers && numbers.length > 0) || (kind !== "boolean" && raw.flag === true);
     if (stray) malformed(`${field} holds a value outside its kind`);
-    const single = <T>(values: T[]): T => (values.length === 1 ? values[0]! : malformed(`${field} must hold exactly one value`));
+    const single = <T>(values: T[]): T => (values.length === 1 ? values[0] : malformed(`${field} must hold exactly one value`));
     switch (kind) {
-        case "string": return { kind, value: single(strings) };
-        case "number": return { kind, value: single(numbers) };
-        case "boolean": return { kind, value: raw.flag === true };
-        case "strings": return { kind, value: strings };
-        case "numbers": return { kind, value: numbers };
+        case "string":
+            return { kind, value: single(strings) };
+        case "number":
+            return { kind, value: single(numbers) };
+        case "boolean":
+            return { kind, value: raw.flag === true };
+        case "strings":
+            return { kind, value: strings };
+        case "numbers":
+            return { kind, value: numbers };
     }
 };
 

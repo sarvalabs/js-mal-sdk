@@ -74,7 +74,7 @@ if (!result.ok) return reply(403, { code: result.code, reason: result.reason });
 
 ## Rules that bite
 
-- **`Mal.connect` needs no registry id.** It uses devnet's AuthorityRegistry and agent registry; `MOI_AUTHORITY_REGISTRY_LOGIC_ID` / `authorityLogicId` override it. It refuses a logic whose layout doesn't match the SDK (`INVALID_ARGUMENT`).
+- **`Mal.connect` needs no registry id.** It uses devnet's AuthorityRegistry and agent registry; `MOI_AUTHORITY_REGISTRY_LOGIC_ID` / `authorityRegistryLogicId` override it. It refuses a logic whose layout doesn't match the SDK (`INVALID_ARGUMENT`).
 - **A client from a provider only reads.** Any write on it throws `READ_ONLY_CLIENT`. Pass a `Wallet` already `connect`ed to a provider to write.
 - **`authorize` does not authenticate.** It checks that `agentDid` holds the authority, never that the caller is `agentDid`. Verify the caller's signature first (`references/verification.md`).
 - **`authorize` returns refusals; it throws only when it cannot decide** (e.g. `NETWORK_ERROR`). Treat a throw as a refusal, never an allow.
@@ -93,4 +93,4 @@ if (!result.ok) return reply(403, { code: result.code, reason: result.reason });
 
 ## Verifying against the source
 
-Verified against js-mal-sdk 0.1.0-rc2. The authority is the source under `src/`. When a claim matters, grep the symbol in `src/`: public exports are in `src/index.ts`, types in `src/types.ts`, error codes and limits in `src/constants.ts`.
+Verified against js-mal-sdk 0.1.0-rc2. The authority is the source under `src/`. When a claim matters, grep the symbol in `src/`: public exports are in `src/index.ts`, types in `src/types.ts`, error codes in `src/errors.ts`, limits in `src/limits.ts`.

@@ -1,16 +1,22 @@
-import type { RegistryBackend, RegistryWrite } from "../backend/backend.js";
-import { ErrorCode } from "../constants.js";
-import { MalError, isMalError } from "../errors.js";
 import { didOf, isDelegationId, parseId, toAuthorityId, toDelegationId, toDid } from "../core/ids.js";
 import { resolveAuthority } from "../core/resolve.js";
 import { findEscalation } from "../core/scope.js";
 import { validateDelegation } from "../core/validate.js";
+import { ErrorCode, isMalError, MalError } from "../errors.js";
+import type { AuthorityRegistryClient, RegistryWrite } from "../network/clients.js";
 import type {
-    Account, AuthorityId, CreateDelegationInput, Delegation, DelegationId, Page, ResolvedAuthority, WriteResult,
+    Account,
+    AuthorityId,
+    CreateDelegationInput,
+    Delegation,
+    DelegationId,
+    Page,
+    ResolvedAuthority,
+    WriteResult,
 } from "../types.js";
-import { listIssued, type ListOptions } from "./paging.js";
-import type { RecordStore } from "./store.js";
-import { writeMethod, type WriteMethod } from "./write-method.js";
+import { type ListOptions, listIssued } from "./paging.js";
+import type { RecordStore } from "./record-store.js";
+import { type WriteMethod, writeMethod } from "./write-method.js";
 
 /** How a dead or missing parent chain is reported to someone delegating from it. */
 const PARENT_FAILURES: Readonly<Partial<Record<ErrorCode, ErrorCode>>> = {
@@ -24,7 +30,7 @@ const PARENT_FAILURES: Readonly<Partial<Record<ErrorCode, ErrorCode>>> = {
 };
 
 /** Delegations: a narrower slice of a grant, passed down one link at a time. */
-export class DelegationsApi {
+export class DelegationsResource {
     /**
      * Hands a narrower slice of what the signer holds to one DID. The whole
      * chain above it is resolved first, and the write is refused before it is
@@ -41,15 +47,26 @@ export class DelegationsApi {
     readonly revoke: WriteMethod<string, WriteResult>;
 
     constructor(
-        private readonly registry: RegistryBackend,
+        private readonly registry: AuthorityRegistryClient,
         private readonly store: RecordStore,
     ) {
-        this.create = writeMethod(registry, (input, sender) => this.#prepareCreate(input, sender), ({ hash, fuelUsed, id }) => ({
-            delegationId: id as DelegationId, hash, fuelUsed,
-        }));
-        this.revoke = writeMethod(registry, (delegationId, sender) => this.#prepareRevoke(toDelegationId(delegationId), sender), ({ hash, fuelUsed }) => ({
-            hash, fuelUsed,
-        }));
+        this.create = writeMethod(
+            registry,
+            (input, sender) => this.#prepareCreate(input, sender),
+            ({ hash, fuelUsed, id }) => ({
+                delegationId: id as DelegationId,
+                hash,
+                fuelUsed,
+            }),
+        );
+        this.revoke = writeMethod(
+            registry,
+            (delegationId, sender) => this.#prepareRevoke(toDelegationId(delegationId), sender),
+            ({ hash, fuelUsed }) => ({
+                hash,
+                fuelUsed,
+            }),
+        );
     }
 
     /** The delegation, or null when nothing is stored under the id. */
@@ -75,7 +92,7 @@ export class DelegationsApi {
         if (depth > parent.maxDelegationDepth) {
             throw new MalError(ErrorCode.DEPTH_VIOLATION, `${parent.grantId} allows delegation ${parent.maxDelegationDepth} deep`);
         }
-        if (isDelegationId(parentId) && !(await this.store.delegation(parentId))!.canDelegate) {
+        if (isDelegationId(parentId) && (await this.store.delegation(parentId))?.canDelegate !== true) {
             throw new MalError(ErrorCode.DELEGATION_NOT_PERMITTED, `${parentId} cannot be delegated further`);
         }
         const escalation = findEscalation(input.scope, input.expiresAt, parent.scope, parent.expiresAt);
@@ -83,8 +100,13 @@ export class DelegationsApi {
         return {
             endpoint: "CreateDelegation",
             body: {
-                grantId: parent.grantId, parentId, depth, delegateeDid: toDid(input.delegateeDid), scope: input.scope,
-                canDelegate: input.canDelegate ?? false, expiresAt: input.expiresAt,
+                grantId: parent.grantId,
+                parentId,
+                depth,
+                delegateeDid: toDid(input.delegateeDid),
+                scope: input.scope,
+                canDelegate: input.canDelegate ?? false,
+                expiresAt: input.expiresAt,
             },
         };
     }

@@ -1,6 +1,6 @@
 # Scope
 
-Verified against js-mal-sdk 0.1.0-rc2, in `src/core/scope.ts`, `src/core/validate.ts`, `src/constants.ts`.
+Verified against js-mal-sdk 0.1.0-rc2, in `src/core/scope.ts`, `src/core/validate.ts`, `src/limits.ts`.
 
 ## Shape
 

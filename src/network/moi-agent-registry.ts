@@ -5,14 +5,14 @@
 // MOI_AGENT_REGISTRY_LOGIC_ID, and returns no interaction hash.
 
 import { AgentRegistry, AgentStatus as PackageStatus, TransactionError, UploaderError, UploaderRequiredError } from "js-moi-agent-registry";
-import { LogicDriver, ManifestCoder, bytesToHex, hexToBytes, type AbstractProvider, type Signer } from "js-moi-sdk";
-import { ErrorCode } from "../constants.js";
-import { MalError, invalidArgument, networkError } from "../errors.js";
+import { type AbstractProvider, bytesToHex, hexToBytes, type LogicDriver, type Signer } from "js-moi-sdk";
 import { toAccount, toAgentId } from "../core/ids.js";
+import { ErrorCode, invalidArgument, MalError, messageOf, networkError, readOnlyClient } from "../errors.js";
 import type { Account, AgentId, AgentProfile, AgentStatus, AgentWriteOverrides, Page } from "../types.js";
-import type { AgentBackend, AgentRegistration } from "./backend.js";
+import type { AgentRegistration, AgentRegistryClient } from "./clients.js";
 import { DEFAULT_AGENT_REGISTRY_LOGIC_ID } from "./defaults.js";
-import { isAbsent } from "./node.js";
+import { fetchManifest, readOnlyDriver, type StorageBuilder, type StoragePath } from "./logic.js";
+import { exceptionIn, isNotFound, type ReceiptOperations } from "./node-errors.js";
 
 const NANOS_PER_SECOND = 1_000_000_000n;
 
@@ -27,17 +27,9 @@ const REGISTRY_ERRORS: readonly [RegExp, ErrorCode][] = [
 
 /** The registry's own message inside a package error, when there is one. */
 const registryMessage = (error: unknown): string => {
-    const cause = (error as { cause?: { ix_operations?: { data?: { error?: string } }[] } }).cause;
-    const raw = cause?.ix_operations?.map((op) => op.data?.error).find((e) => e && e !== "0x");
-    if (raw) {
-        try {
-            return (ManifestCoder.decodeException(raw) as { error?: string } | null)?.error ?? raw;
-        } catch {
-            return raw;
-        }
-    }
-    const inner = (error as { cause?: unknown }).cause;
-    return [error instanceof Error ? error.message : String(error), inner instanceof Error ? inner.message : ""].join(" ");
+    const { cause } = error as { cause?: unknown };
+    const exception = cause && typeof cause === "object" ? exceptionIn(cause as ReceiptOperations) : null;
+    return exception?.message ?? [messageOf(error), cause instanceof Error ? cause.message : ""].join(" ");
 };
 
 const toMalError = (error: unknown, operation: string): MalError => {
@@ -51,42 +43,50 @@ const toMalError = (error: unknown, operation: string): MalError => {
 };
 
 /** An identifier as storage returns it: bytes, or already hex. */
-const accountFrom = (raw: unknown): Account =>
-    toAccount(raw instanceof Uint8Array ? `0x${bytesToHex(raw)}` : String(raw));
+const accountFrom = (raw: unknown): Account => toAccount(raw instanceof Uint8Array ? `0x${bytesToHex(raw)}` : String(raw));
 
 const seconds = (nanos: unknown): number => Number(BigInt(String(nanos ?? 0)) / NANOS_PER_SECOND);
 
-export class MoiAgents implements AgentBackend {
-    readonly #reader: LogicDriver;
+type LogicStorage = NonNullable<LogicDriver["logicState"]>;
+
+export class MoiAgentRegistry implements AgentRegistryClient {
+    readonly #storage: LogicStorage;
     readonly #signer: Signer | null;
     readonly #logicId: Account;
     readonly #fuelPrice: number;
     #registry: Promise<AgentRegistry> | undefined;
 
-    private constructor(logicId: Account, reader: LogicDriver, signer: Signer | null, fuelPrice: number) {
+    private constructor(logicId: Account, storage: LogicStorage, signer: Signer | null, fuelPrice: number) {
         this.#logicId = logicId;
-        this.#reader = reader;
+        this.#storage = storage;
         this.#signer = signer;
         this.#fuelPrice = fuelPrice;
     }
 
-    static async open(logicId: string, provider: AbstractProvider, signer: Signer | null, options: { readonly fuelPrice: number }): Promise<MoiAgents> {
+    static async open(
+        logicId: string,
+        provider: AbstractProvider,
+        signer: Signer | null,
+        options: { readonly fuelPrice: number },
+    ): Promise<MoiAgentRegistry> {
         const id = toAccount(logicId);
+        let storage: LogicStorage | undefined;
         try {
-            const manifest = await provider.getLogicManifest(id, "JSON");
-            return new MoiAgents(id, new LogicDriver(id, manifest as never, provider as never), signer, options.fuelPrice);
+            storage = readOnlyDriver(id, await fetchManifest(provider, id), provider).logicState;
         } catch (error) {
             throw networkError(error, { logicId: id, stage: "connect" });
         }
+        if (!storage) throw invalidArgument(`${id} is not an agent registry logic`);
+        return new MoiAgentRegistry(id, storage, signer, options.fuelPrice);
     }
 
     // --- Reads ---------------------------------------------------------------------
 
-    async #stored(path: (b: any) => unknown): Promise<unknown> {
+    async #stored(path: StoragePath): Promise<unknown> {
         try {
-            return await this.#reader.logicState!.get(path as never);
+            return await this.#storage.get(path);
         } catch (error) {
-            if (isAbsent(error)) return null;
+            if (isNotFound(error)) return null;
             throw networkError(error, { stage: "read agent" });
         }
     }
@@ -114,7 +114,7 @@ export class MoiAgents implements AgentBackend {
     async list(owner: Account | null, offset: number, limit: number): Promise<Page<AgentId>> {
         // owner_agents is keyed by Identifier, which storage keys hash as bytes.
         const key = owner && hexToBytes(owner);
-        const ids = (b: any) => (key ? b.entity("owner_agents").property(key) : b.entity("agent_ids"));
+        const ids = (builder: StorageBuilder) => (key ? builder.entity("owner_agents").property(key) : builder.entity("agent_ids"));
         const total = Number((await this.#stored((b) => ids(b).length())) ?? 0);
         const end = Math.min(total, offset + limit);
         const items = await Promise.all(
@@ -130,11 +130,11 @@ export class MoiAgents implements AgentBackend {
     // --- Writes --------------------------------------------------------------------
 
     #client(): Promise<AgentRegistry> {
-        if (!this.#signer) throw new MalError(ErrorCode.READ_ONLY_CLIENT, "this client has no signer");
+        if (!this.#signer) throw readOnlyClient();
         if (this.#logicId !== toAccount(DEFAULT_AGENT_REGISTRY_LOGIC_ID)) {
             throw invalidArgument(
-                `agent writes go through js-moi-agent-registry, which uses ${DEFAULT_AGENT_REGISTRY_LOGIC_ID}; `
-                + "set MOI_AGENT_REGISTRY_LOGIC_ID to write to another agent registry",
+                `agent writes go through js-moi-agent-registry, which uses ${DEFAULT_AGENT_REGISTRY_LOGIC_ID}; ` +
+                    "set MOI_AGENT_REGISTRY_LOGIC_ID to write to another agent registry",
             );
         }
         this.#registry ??= AgentRegistry.init({ wallet: this.#signer });
@@ -159,7 +159,13 @@ export class MoiAgents implements AgentBackend {
 
     register(registration: AgentRegistration, overrides?: AgentWriteOverrides): Promise<AgentId> {
         return this.#write("RegisterAgent", async (registry) =>
-            toAgentId(await registry.registerAgent({ url: registration.url, cardUri: registration.cardUri, agentWallet: registration.wallet }, this.#fuel(overrides))));
+            toAgentId(
+                await registry.registerAgent(
+                    { url: registration.url, cardUri: registration.cardUri, agentWallet: registration.wallet },
+                    this.#fuel(overrides),
+                ),
+            ),
+        );
     }
 
     updateCard(id: AgentId, url: string, cardUri: string, overrides?: AgentWriteOverrides): Promise<void> {

@@ -3,13 +3,13 @@
 // stored encoded exactly as the registry stores them, so every read goes through
 // the real decoder.
 
-import { ErrorCode, LIMITS } from "../../dist/constants.js";
-import { MalError } from "../../dist/errors.js";
 import { buildId, didOf, isDelegationId, isGrantId, parseId } from "../../dist/core/ids.js";
-import { decodeDelegationBody, decodeGrantBody, encodeDelegationBody, encodeGrantBody } from "../../dist/core/records.js";
+import { decodeDelegationBody, decodeGrantBody, encodeDelegationBody, encodeGrantBody } from "../../dist/core/record-codec.js";
 import { byteLength } from "../../dist/core/scope.js";
-import { createdBytes, revokedBytes } from "../../dist/core/storage.js";
+import { createdBytes, revokedBytes } from "../../dist/core/storage-cost.js";
+import { ErrorCode, MalError } from "../../dist/errors.js";
 import { Mal } from "../../dist/index.js";
+import { LIMITS } from "../../dist/limits.js";
 
 /** go-moi's storage price: 1,000,000 anu per byte. */
 const ANU_PER_BYTE = 1_000_000n;
@@ -33,7 +33,10 @@ export class MemoryChain {
 
     store(account) {
         let store = this.#stores.get(account);
-        if (!store) this.#stores.set(account, (store = { grant: issued(), delegation: issued() }));
+        if (!store) {
+            store = { grant: issued(), delegation: issued() };
+            this.#stores.set(account, store);
+        }
         return store;
     }
 
@@ -46,8 +49,7 @@ export class MemoryChain {
         const height = (this.#heights.get(account) ?? -1) + 1;
         this.#heights.set(account, height);
         const ixHash = `0x${(++this.#interactions).toString(16).padStart(64, "0")}`;
-        for (const event of events)
-            this.#events.push({ ...event, account, height, ixHash });
+        for (const event of events) this.#events.push({ ...event, account, height, ixHash });
         return ixHash;
     }
 
@@ -86,7 +88,7 @@ const checkLinks = ({ grantId, parentId, depth }) => {
 };
 
 /** The AuthorityRegistry contract, as one account sees it. */
-export class MemoryRegistry {
+export class MemoryAuthorityRegistry {
     chain;
     account;
 
@@ -160,17 +162,30 @@ export class MemoryRegistry {
                     invalidShape(`max_delegation_depth must be at most ${LIMITS.maxDelegationDepth}`);
                 }
                 return this.#create("grant", sender, encodeGrantBody({ ...body, createdAt: now }), body.expiresAt, apply, (id) => ({
-                    name: "GrantCreated", grantId: id, grantorDid: didOf(sender), context: body.context,
+                    name: "GrantCreated",
+                    grantId: id,
+                    grantorDid: didOf(sender),
+                    context: body.context,
                 }));
             }
             case "CreateDelegation": {
                 const { body } = call;
                 checkLinks(body);
                 checkScope(body.scope);
-                return this.#create("delegation", sender, encodeDelegationBody({ ...body, createdAt: now }), body.expiresAt, apply, (id) => ({
-                    name: "DelegationCreated", delegationId: id, grantId: body.grantId,
-                    delegatorDid: didOf(sender), delegateeDid: body.delegateeDid,
-                }));
+                return this.#create(
+                    "delegation",
+                    sender,
+                    encodeDelegationBody({ ...body, createdAt: now }),
+                    body.expiresAt,
+                    apply,
+                    (id) => ({
+                        name: "DelegationCreated",
+                        delegationId: id,
+                        grantId: body.grantId,
+                        delegatorDid: didOf(sender),
+                        delegateeDid: body.delegateeDid,
+                    }),
+                );
             }
             case "RevokeGrant":
                 return this.#revoke("grant", call.id, sender, apply, { name: "GrantRevoked", grantId: call.id });
@@ -194,8 +209,7 @@ export class MemoryRegistry {
         let owner;
         try {
             owner = parseId(id).owner;
-        }
-        catch {
+        } catch {
             return contractError(unknown, `no ${kind} ${id}`);
         }
         if (owner !== sender) contractError(ErrorCode.NOT_AUTHORIZED_TO_REVOKE, `${id} belongs to another account`);
@@ -208,7 +222,7 @@ export class MemoryRegistry {
 }
 // --- AgentRegistryLogic --------------------------------------------------------------
 /** The agent registry contract, as one account sees it. */
-export class MemoryAgents {
+export class MemoryAgentRegistry {
     chain;
     account;
 
@@ -237,7 +251,17 @@ export class MemoryAgents {
         }
         const agentId = `agent_${this.chain.agentIds.length + 1}`;
         const now = this.chain.now;
-        this.chain.profiles.set(agentId, { agentId, owner, wallet, status: "ACTIVE", url, cardUri, score: 0n, createdAt: now, updatedAt: now });
+        this.chain.profiles.set(agentId, {
+            agentId,
+            owner,
+            wallet,
+            status: "ACTIVE",
+            url,
+            cardUri,
+            score: 0n,
+            createdAt: now,
+            updatedAt: now,
+        });
         this.chain.agentIds.push(agentId);
         this.chain.commit(owner);
         return agentId;
@@ -286,18 +310,21 @@ export const testNetwork = ({ now = Math.floor(Date.now() / 1000), clockSkewSeco
         cards.set(uri, json);
         return uri;
     };
-    const client = (account) => new Mal({
-        registry: new MemoryRegistry(chain, account),
-        agents: new MemoryAgents(chain, account),
-        cardUploader,
-        clockSkewSeconds,
-    });
+    const client = (account) =>
+        new Mal({
+            registry: new MemoryAuthorityRegistry(chain, account),
+            agents: new MemoryAgentRegistry(chain, account),
+            cardUploader,
+            clockSkewSeconds,
+        });
     let accounts = 0;
     return {
         newAccount: () => `0x${(++accounts).toString(16).padStart(8, "0").repeat(8)}`,
         as: (account) => client(account.toLowerCase()),
         reader: () => client(null),
-        advance: (seconds) => { chain.now += seconds; },
+        advance: (seconds) => {
+            chain.now += seconds;
+        },
         now: () => chain.now,
         cards,
     };

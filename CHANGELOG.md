@@ -33,19 +33,23 @@ and v1 registry deployments don't carry over.
   the logs of other accounts' interactions it took part in, such as one it paid
   fees for, and drops the logs of interactions that reverted. Each event's
   `ixHash` is the interaction that recorded it.
+- `CreateGrantInput` takes exactly one of `grantees` and `agentId`, checked by
+  the compiler as well as at runtime.
 - `authorize` reports every constraint a request breaks (`breaches`), in key
   order, so a service can explain a refusal its own way.
 - `Mal.deploy` sends the new logic a storage fund (`storageFund`, default 25
   KMOI); without one, the network reverts the deploy.
 - Default fuel price 50, the lowest the network accepts. It applies to agent
   writes too.
-- `Mal.connect` uses devnet's AuthorityRegistry and agent registry by default.
+- `Mal.connect` uses devnet's AuthorityRegistry and agent registry by default;
+  `authorityRegistryLogicId` and `agentRegistryLogicId` choose others.
 - Docs: getting started, concepts, a per-method API reference, and guides for
   verifying a service, designing scopes, and writes and fees. An agent skill in
   `js-mal-skills/`.
 - Requires js-moi-sdk 0.9.0-rc3.
 - Overrides protobufjs to 7.6.6, clearing the high-severity advisories that
   js-moi-sdk pulls in through peer-id. CI fails on any high-severity advisory.
+- Biome lints and formats the code; CI runs it.
 
 ## 0.1.0-rc1 (2026-10-22)
 

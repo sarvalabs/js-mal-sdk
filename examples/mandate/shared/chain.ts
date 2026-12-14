@@ -100,7 +100,7 @@ export const LOGIC = {
  * `signer`, or read-only. Verifying needs no key, so Orchard and Tessera check permissions with a read-only one.
  */
 export const malFor = (signer?: Signer) => Mal.connect(signer ?? provider, {
-    authorityLogicId: LOGIC.authority(),
+    authorityRegistryLogicId: LOGIC.authority(),
     agentRegistryLogicId: LOGIC.agents(),
     fuelPrice: config.fuelPrice,
 });

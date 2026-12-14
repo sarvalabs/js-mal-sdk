@@ -22,9 +22,9 @@ try {
     const manifest = JSON.parse(readFileSync(join(work, "authority_registry.json"), "utf8"));
     writeFileSync(
         new URL("../../src/manifest.ts", import.meta.url),
-        "// Generated from contracts/authority by contracts/authority/generate-manifest.mjs. Do not edit.\n\n"
-            + "/** The compiled AuthorityRegistry manifest. */\n"
-            + `export const REGISTRY_MANIFEST: Readonly<Record<string, unknown>> = ${JSON.stringify(manifest)};\n`,
+        "// Generated from contracts/authority by contracts/authority/generate-manifest.mjs. Do not edit.\n\n" +
+            "/** The compiled AuthorityRegistry manifest. */\n" +
+            `export const REGISTRY_MANIFEST: Readonly<Record<string, unknown>> = ${JSON.stringify(manifest)};\n`,
     );
 } finally {
     rmSync(work, { recursive: true, force: true });

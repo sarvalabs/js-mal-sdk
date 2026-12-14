@@ -5,15 +5,15 @@ const env = (name: string): string | undefined =>
     (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name] || undefined;
 
 /** The AuthorityRegistry, from `MOI_AUTHORITY_REGISTRY_LOGIC_ID` or devnet's. */
-export const DEFAULT_AUTHORITY_LOGIC_ID: string = env("MOI_AUTHORITY_REGISTRY_LOGIC_ID")
-    ?? "0x200000001916b7c5552cfa0fa554933eed384d687eabc49065c4f16300000000";
+export const DEFAULT_AUTHORITY_REGISTRY_LOGIC_ID: string =
+    env("MOI_AUTHORITY_REGISTRY_LOGIC_ID") ?? "0x200000001916b7c5552cfa0fa554933eed384d687eabc49065c4f16300000000";
 
 /**
  * The AgentRegistryLogic, from `MOI_AGENT_REGISTRY_LOGIC_ID` or devnet's.
  * js-moi-agent-registry reads the same variable, and agent writes go through it.
  */
-export const DEFAULT_AGENT_REGISTRY_LOGIC_ID: string = env("MOI_AGENT_REGISTRY_LOGIC_ID")
-    ?? "0x2000000097efdc0a58e8a28f2968ea414d6b26efdbf7baee96c7ff8600000000";
+export const DEFAULT_AGENT_REGISTRY_LOGIC_ID: string =
+    env("MOI_AGENT_REGISTRY_LOGIC_ID") ?? "0x2000000097efdc0a58e8a28f2968ea414d6b26efdbf7baee96c7ff8600000000";
 
 /**
  * KMOI (in anu) a new registry is sent to back its own storage: 25 KMOI. It

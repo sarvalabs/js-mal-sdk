@@ -1,7 +1,7 @@
-// The data model. Records are plain readonly data; the API classes hold the connection.
+// The data model. Records are plain readonly data; the client and its resources hold the connection.
 
 import type { InteractionObject, Signature, Wallet } from "js-moi-sdk";
-import type { ErrorCode } from "./constants.js";
+import type { ErrorCode } from "./errors.js";
 
 /** A MOI account: `0x` and 64 lowercase hex digits. */
 export type Account = `0x${string}`;
@@ -98,21 +98,35 @@ export interface ResolvedAuthority {
 /** What a service accepts, published by convention at `https://<domain>/.well-known/mal.json`. */
 export interface AuthorityManifest {
     readonly context: string;
-    readonly resources: Readonly<Record<string, {
-        readonly actions: readonly string[];
-        readonly constraints: Readonly<Record<string, ConstraintKind>>;
-    }>>;
+    readonly resources: Readonly<
+        Record<
+            string,
+            {
+                readonly actions: readonly string[];
+                readonly constraints: Readonly<Record<string, ConstraintKind>>;
+            }
+        >
+    >;
 }
 
 // --- Inputs ------------------------------------------------------------------------
 
-export interface CreateGrantInput {
+/** Who receives a grant: DIDs, or a registered agent. Exactly one. */
+export type GrantRecipient =
+    | {
+          /** Who receives it, 1 to 32 DIDs. */
+          readonly grantees: readonly string[];
+          readonly agentId?: never;
+      }
+    | {
+          /** A registered, active agent to receive it. */
+          readonly agentId: string;
+          readonly grantees?: never;
+      };
+
+export type CreateGrantInput = GrantRecipient & {
     /** The service's context, from its manifest. */
     readonly context: string;
-    /** Who receives it, 1 to 32 DIDs. Give this or `agentId`. */
-    readonly grantees?: readonly string[];
-    /** A registered, active agent to receive it. Give this or `grantees`. */
-    readonly agentId?: string;
     readonly scope: readonly ScopeEntry[];
     /** 0 to 16; 0 means it cannot be passed on. */
     readonly maxDelegationDepth: number;
@@ -120,7 +134,7 @@ export interface CreateGrantInput {
     readonly expiresAt: number;
     /** When given, the scope must use only what the service accepts. */
     readonly manifest?: AuthorityManifest;
-}
+};
 
 export interface CreateDelegationInput {
     /** The grant or delegation this one narrows. */
@@ -183,19 +197,25 @@ export interface Breach {
 export type AuthorizeResult =
     | { readonly ok: true; readonly authority: ResolvedAuthority; readonly agent: AgentProfile | null }
     | {
-        readonly ok: false;
-        readonly code: ErrorCode;
-        readonly reason: string;
-        /** For OUT_OF_SCOPE: every constraint the request breaks, in key order. Empty when the action isn't granted. */
-        readonly breaches?: readonly Breach[];
-    };
+          readonly ok: false;
+          readonly code: ErrorCode;
+          readonly reason: string;
+          /** For OUT_OF_SCOPE: every constraint the request breaks, in key order. Empty when the action isn't granted. */
+          readonly breaches?: readonly Breach[];
+      };
 
 // --- Events ------------------------------------------------------------------------
 
 export type RegistryEvent =
     | { readonly name: "GrantCreated"; readonly grantId: GrantId; readonly grantorDid: DID; readonly context: string }
     | { readonly name: "GrantRevoked"; readonly grantId: GrantId }
-    | { readonly name: "DelegationCreated"; readonly delegationId: DelegationId; readonly grantId: GrantId; readonly delegatorDid: DID; readonly delegateeDid: DID }
+    | {
+          readonly name: "DelegationCreated";
+          readonly delegationId: DelegationId;
+          readonly grantId: GrantId;
+          readonly delegatorDid: DID;
+          readonly delegateeDid: DID;
+      }
     | { readonly name: "DelegationRevoked"; readonly delegationId: DelegationId };
 
 /** An event, with where it was recorded. */
@@ -214,9 +234,7 @@ export type RecordedEvent = RegistryEvent & {
  * the sender. Use the object form for a remote sponsor that signs the exact
  * interaction it is shown.
  */
-export type FeePayer =
-    | Wallet
-    | { readonly account: string; sign(interaction: InteractionObject): Promise<Signature[]> };
+export type FeePayer = Wallet | { readonly account: string; sign(interaction: InteractionObject): Promise<Signature[]> };
 
 export interface WriteOverrides {
     /** Default: the client's `fuelPrice`. */

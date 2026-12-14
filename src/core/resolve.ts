@@ -6,8 +6,8 @@
 // right depth, and no wider than its parent. A link that fails a structural
 // check resolves as BROKEN_CHAIN and grants nothing.
 
-import { ErrorCode, LIMITS } from "../constants.js";
-import { MalError, fail } from "../errors.js";
+import { ErrorCode, fail, MalError } from "../errors.js";
+import { LIMITS } from "../limits.js";
 import type { AuthorityId, Delegation, DelegationId, Grant, GrantId, ResolvedAuthority } from "../types.js";
 import { isDelegationId, isDid, isGrantId, toAuthorityId } from "./ids.js";
 import { byteLength, findEscalation, validateScope } from "./scope.js";
@@ -44,16 +44,24 @@ const wellFormed = (record: Grant | Delegation): boolean => {
     if (record.createdAt >= record.expiresAt) return false;
     if ("delegationId" in record) {
         const { depth } = record;
-        return depth >= 1 && depth <= LIMITS.maxDelegationDepth
-            && isGrantId(record.grantId)
-            && (depth === 1 ? record.parentId === record.grantId : isDelegationId(record.parentId))
-            && isCanonicalDid(record.delegateeDid);
+        return (
+            depth >= 1 &&
+            depth <= LIMITS.maxDelegationDepth &&
+            isGrantId(record.grantId) &&
+            (depth === 1 ? record.parentId === record.grantId : isDelegationId(record.parentId)) &&
+            isCanonicalDid(record.delegateeDid)
+        );
     }
     const { grantees } = record;
-    return byteLength(record.context) >= 1 && byteLength(record.context) <= LIMITS.maxStringBytes
-        && grantees.length >= 1 && grantees.length <= LIMITS.maxGrantees
-        && new Set(grantees).size === grantees.length && grantees.every(isCanonicalDid)
-        && record.maxDelegationDepth <= LIMITS.maxDelegationDepth;
+    return (
+        byteLength(record.context) >= 1 &&
+        byteLength(record.context) <= LIMITS.maxStringBytes &&
+        grantees.length >= 1 &&
+        grantees.length <= LIMITS.maxGrantees &&
+        new Set(grantees).size === grantees.length &&
+        grantees.every(isCanonicalDid) &&
+        record.maxDelegationDepth <= LIMITS.maxDelegationDepth
+    );
 };
 
 const isCanonicalDid = (value: string): boolean => isDid(value) && value === value.toLowerCase();
@@ -113,17 +121,21 @@ export const resolveAuthority = (ref: string, at: number, source: RecordSource):
 export const resolveAsWritten = (ref: string, source: RecordSource): Promise<ResolvedAuthority> =>
     walk(ref, source, (leaf) => ({ at: leaf.createdAt, asWritten: true }));
 
-const walk = async (
-    ref: string, source: RecordSource, momentOf: (leaf: Grant | Delegation) => Moment,
-): Promise<ResolvedAuthority> => {
+const walk = async (ref: string, source: RecordSource, momentOf: (leaf: Grant | Delegation) => Moment): Promise<ResolvedAuthority> => {
     const id = toAuthorityId(ref);
     if (isGrantId(id)) {
         const grant = await readGrant(source, id, ErrorCode.UNKNOWN_GRANT);
         const moment = momentOf(grant);
         if (!moment.asWritten) requireLive(grant, moment);
         return {
-            grantId: id, context: grant.context, grantorDid: grant.grantorDid, actorBinding: grant.grantees,
-            scope: grant.scope, maxDelegationDepth: grant.maxDelegationDepth, expiresAt: grant.expiresAt, chain: [id],
+            grantId: id,
+            context: grant.context,
+            grantorDid: grant.grantorDid,
+            actorBinding: grant.grantees,
+            scope: grant.scope,
+            maxDelegationDepth: grant.maxDelegationDepth,
+            expiresAt: grant.expiresAt,
+            chain: [id],
         };
     }
 
@@ -131,7 +143,7 @@ const walk = async (
     const moment = momentOf(leaf);
     if (!moment.asWritten) requireLive(leaf, moment);
     const chain: AuthorityId[] = [id];
-    for (let current = leaf; ;) {
+    for (let current = leaf; ; ) {
         if (current.depth === 1) {
             const grant = await readGrant(source, current.grantId, ErrorCode.BROKEN_CHAIN);
             requireLive(grant, moment);
@@ -139,8 +151,14 @@ const walk = async (
             if (leaf.depth > grant.maxDelegationDepth) broken(leaf.delegationId, "is deeper than its grant allows");
             chain.push(grant.grantId);
             return {
-                grantId: grant.grantId, context: grant.context, grantorDid: grant.grantorDid, actorBinding: [leaf.delegateeDid],
-                scope: leaf.scope, maxDelegationDepth: grant.maxDelegationDepth, expiresAt: leaf.expiresAt, chain,
+                grantId: grant.grantId,
+                context: grant.context,
+                grantorDid: grant.grantorDid,
+                actorBinding: [leaf.delegateeDid],
+                scope: leaf.scope,
+                maxDelegationDepth: grant.maxDelegationDepth,
+                expiresAt: leaf.expiresAt,
+                chain,
             };
         }
         const parent = await readDelegation(source, current.parentId as DelegationId, ErrorCode.BROKEN_CHAIN);
@@ -152,10 +170,15 @@ const walk = async (
 };
 
 /** Whether `error` is a resolution verdict (the authority isn't usable) rather than a failure to find out. */
-export const isVerdict = (error: unknown): error is MalError =>
-    error instanceof MalError && RESOLUTION_CODES.has(error.code);
+export const isVerdict = (error: unknown): error is MalError => error instanceof MalError && RESOLUTION_CODES.has(error.code);
 
 const RESOLUTION_CODES: ReadonlySet<ErrorCode> = new Set([
-    ErrorCode.INVALID_ARGUMENT, ErrorCode.UNKNOWN_GRANT, ErrorCode.UNKNOWN_DELEGATION, ErrorCode.GRANT_REVOKED,
-    ErrorCode.GRANT_EXPIRED, ErrorCode.DELEGATION_REVOKED, ErrorCode.DELEGATION_EXPIRED, ErrorCode.BROKEN_CHAIN,
+    ErrorCode.INVALID_ARGUMENT,
+    ErrorCode.UNKNOWN_GRANT,
+    ErrorCode.UNKNOWN_DELEGATION,
+    ErrorCode.GRANT_REVOKED,
+    ErrorCode.GRANT_EXPIRED,
+    ErrorCode.DELEGATION_REVOKED,
+    ErrorCode.DELEGATION_EXPIRED,
+    ErrorCode.BROKEN_CHAIN,
 ]);

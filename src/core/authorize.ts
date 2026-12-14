@@ -1,7 +1,7 @@
 // The decision `authorize` makes once the authority is resolved and the agent
-// (if any) is read. Pure, so it is the same for every backend.
+// (if any) is read. Pure, so it is the same on any network.
 
-import { ErrorCode } from "../constants.js";
+import { ErrorCode } from "../errors.js";
 import type { AgentProfile, AuthorizeRequest, AuthorizeResult, DID, ResolvedAuthority } from "../types.js";
 import { didOf, isDid } from "./ids.js";
 import { findBreaches } from "./scope.js";
@@ -16,7 +16,10 @@ const deny = (code: ErrorCode, reason: string): AuthorizeResult & { ok: false } 
  * registered, or undefined when the request names no agent.
  */
 export const decide = (
-    request: AuthorizeRequest, authority: ResolvedAuthority, agent: AgentProfile | null | undefined, requireAgent: boolean,
+    request: AuthorizeRequest,
+    authority: ResolvedAuthority,
+    agent: AgentProfile | null | undefined,
+    requireAgent: boolean,
 ): AuthorizeResult => {
     if (request.context !== authority.context) {
         return deny(ErrorCode.CONTEXT_MISMATCH, `the authority is for ${authority.context}`);

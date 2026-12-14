@@ -26,5 +26,4 @@ export const createdBytes = (record: Uint8Array, first: boolean): number =>
  * Bytes added by a revocation at time `now`. Whether it is the sender's first
  * revocation can't be read cheaply, so this assumes it is: an upper bound.
  */
-export const revokedBytes = (now: number): number =>
-    KEY_BYTES + poloLength(now, "integer") + REVOKE_EXTRA_BYTES + FIRST_REVOCATION_BYTES;
+export const revokedBytes = (now: number): number => KEY_BYTES + poloLength(now, "integer") + REVOKE_EXTRA_BYTES + FIRST_REVOCATION_BYTES;

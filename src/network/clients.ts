@@ -1,12 +1,22 @@
-// The seam between the API and the chain. The API classes speak only to these
-// interfaces; `moi-*.ts` implement them on a MOI network and `memory.ts` in
-// memory for tests, with the same rules and the same errors.
+// The seam between the SDK and the network. The client and its resources speak
+// only to these interfaces; `moi-*.ts` implement them on a MOI network, and the
+// tests' test/helpers/memory-network.js in memory, with the same rules and errors.
 
-import type { DelegationBody, GrantBody } from "../core/records.js";
 import type { RecordKind } from "../core/ids.js";
+import type { DelegationBody, GrantBody } from "../core/record-codec.js";
 import type {
-    Account, AgentId, AgentProfile, AgentStatus, AgentWriteOverrides, AuthorityId, DelegationId, Estimate, GrantId, Page,
-    RecordedEvent, WriteOverrides,
+    Account,
+    AgentId,
+    AgentProfile,
+    AgentStatus,
+    AgentWriteOverrides,
+    AuthorityId,
+    DelegationId,
+    Estimate,
+    GrantId,
+    Page,
+    RecordedEvent,
+    WriteOverrides,
 } from "../types.js";
 
 /** A call to one of the registry's write endpoints. */
@@ -16,7 +26,7 @@ export type RegistryWrite =
     | { readonly endpoint: "RevokeGrant"; readonly id: GrantId }
     | { readonly endpoint: "RevokeDelegation"; readonly id: DelegationId };
 
-export interface Written {
+export interface WriteOutcome {
     readonly hash: string;
     readonly fuelUsed: number;
     /** The new record's id, for a create. */
@@ -24,7 +34,7 @@ export interface Written {
 }
 
 /** The AuthorityRegistry logic, as seen by one client. */
-export interface RegistryBackend {
+export interface AuthorityRegistryClient {
     /** The signing account, or null on a read-only client. */
     readonly account: Account | null;
     /** Current time, epoch seconds. */
@@ -37,7 +47,7 @@ export interface RegistryBackend {
     /** How many records of `kind` the account has written. */
     count(kind: RecordKind, account: Account): Promise<number>;
 
-    write(call: RegistryWrite, overrides?: WriteOverrides): Promise<Written>;
+    write(call: RegistryWrite, overrides?: WriteOverrides): Promise<WriteOutcome>;
     estimate(call: RegistryWrite, overrides?: WriteOverrides): Promise<Estimate>;
 
     /** The account's latest height, or null when it has never been on chain. */
@@ -53,7 +63,7 @@ export interface AgentRegistration {
 }
 
 /** The AgentRegistryLogic, as seen by one client. */
-export interface AgentBackend {
+export interface AgentRegistryClient {
     profile(id: AgentId): Promise<AgentProfile | null>;
     /** One owner's agents, or every agent when `owner` is null. */
     list(owner: Account | null, offset: number, limit: number): Promise<Page<AgentId>>;

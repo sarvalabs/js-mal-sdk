@@ -23,7 +23,7 @@ Pass a `Signer` to read and write, or a provider to read only. A verifier needs 
 | Name | Type | Description |
 |---|---|---|
 | `signerOrProvider` | `Signer \| AbstractProvider` | A js-moi-sdk signer connected to a provider, or a provider |
-| `options.authorityLogicId` | `string` | The AuthorityRegistry logic. Default: `MOI_AUTHORITY_REGISTRY_LOGIC_ID`, or devnet's |
+| `options.authorityRegistryLogicId` | `string` | The AuthorityRegistry logic. Default: `MOI_AUTHORITY_REGISTRY_LOGIC_ID`, or devnet's |
 | `options.agentRegistryLogicId` | `string` | The agent registry. Default: `MOI_AGENT_REGISTRY_LOGIC_ID`, or devnet's |
 | `options.cardUploader` | `(cardJson: string) => Promise<string>` | Stores an agent card and returns its URI. Needed to build cards |
 | `options.clockSkewSeconds` | `number` | Records this close to expiring count as expired. Default `30` |
@@ -73,7 +73,7 @@ Mal.deploy(signer: Signer, options?: DeployOptions): Promise<{ logicId: Account;
 
 | Field | Type | Description |
 |---|---|---|
-| `logicId` | `Account` | The new registry. Pass it to `Mal.connect` as `authorityLogicId` |
+| `logicId` | `Account` | The new registry. Pass it to `Mal.connect` as `authorityRegistryLogicId` |
 | `hash` | `string` | The deploy interaction |
 
 **Errors** `STATE_REVERTED` when `storageFund` is too small to back the logic (12 KMOI is, on devnet), and the [sending errors](errors.md#sending).

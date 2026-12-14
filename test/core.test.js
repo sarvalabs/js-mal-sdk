@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { buildId, didOf, parseId, toAccount, toAgentId, toDid, toGrantId } from "../dist/core/ids.js";
-import { decodeDelegationBody, decodeGrantBody, encodeDelegationBody, encodeGrantBody } from "../dist/core/records.js";
+import { decodeDelegationBody, decodeGrantBody, encodeDelegationBody, encodeGrantBody } from "../dist/core/record-codec.js";
 import { findBreaches, findEscalation, validateScope } from "../dist/core/scope.js";
-import { createdBytes, revokedBytes } from "../dist/core/storage.js";
+import { createdBytes, revokedBytes } from "../dist/core/storage-cost.js";
 import { validateDelegation, validateGrant } from "../dist/core/validate.js";
 import { ErrorCode } from "../dist/index.js";
 
@@ -45,13 +45,15 @@ describe("ids", () => {
 
 describe("scope", () => {
     it("accepts every constraint kind", () => {
-        validateScope(buy({
-            max_total: { kind: "number", value: 1500 },
-            currency: { kind: "string", value: "INR" },
-            gift: { kind: "boolean", value: false },
-            stores: { kind: "strings", value: ["blr-1"] },
-            skus: { kind: "numbers", value: [1, 2] },
-        }));
+        validateScope(
+            buy({
+                max_total: { kind: "number", value: 1500 },
+                currency: { kind: "string", value: "INR" },
+                gift: { kind: "boolean", value: false },
+                stores: { kind: "strings", value: ["blr-1"] },
+                skus: { kind: "numbers", value: [1, 2] },
+            }),
+        );
     });
 
     it("rejects duplicate pairs, empty actions and unsafe numbers", () => {
@@ -67,7 +69,10 @@ describe("scope", () => {
         assert.equal(findEscalation(buy({ max_total: { kind: "number", value: 3000 } }), 10, parent, 10)?.path, "scope[0]");
         assert.equal(findEscalation(buy(), 10, parent, 10)?.path, "scope[0]", "dropping a constraint widens");
         assert.equal(findEscalation(parent, 11, parent, 10)?.path, "expiresAt");
-        assert.match(findEscalation([{ resource: "other", actions: ["buy"], constraints: {} }], 10, parent, 10).reason, /not in the parent/);
+        assert.match(
+            findEscalation([{ resource: "other", actions: ["buy"], constraints: {} }], 10, parent, 10).reason,
+            /not in the parent/,
+        );
     });
 
     it("matches requests against constraints, reporting every breach in key order", () => {
@@ -76,12 +81,18 @@ describe("scope", () => {
         assert.equal(findBreaches(scope, "orchard:order", "buy", { max_total: 1500, stores: "blr-1" }), null);
         assert.equal(findBreaches(scope, "orchard:order", "buy", { max_total: 1500n, stores: ["blr-1", "blr-2"] }), null);
         const over = findBreaches(scope, "orchard:order", "buy", { max_total: 1501, stores: "blr-1" });
-        assert.deepEqual(over.breaches.map((b) => b.constraint), ["max_total"]);
+        assert.deepEqual(
+            over.breaches.map((b) => b.constraint),
+            ["max_total"],
+        );
         assert.match(over.reason, /> 1500/);
         assert.deepEqual(breached({ max_total: 1501, stores: "blr-9" }), ["max_total", "stores"]);
         assert.match(findBreaches(scope, "orchard:order", "buy", { stores: "blr-1" }).reason, /missing/);
         assert.deepEqual(breached({ max_total: 1, stores: [] }), ["stores"]);
-        assert.deepEqual(findBreaches(scope, "orchard:order", "refund", {}), { reason: "refund on orchard:order is not granted", breaches: [] });
+        assert.deepEqual(findBreaches(scope, "orchard:order", "refund", {}), {
+            reason: "refund on orchard:order is not granted",
+            breaches: [],
+        });
     });
 });
 
@@ -96,8 +107,10 @@ describe("validation", () => {
     });
 
     it("rejects duplicates, a past expiry and a deep chain", () => {
-        assert.throws(() => validateGrant({ ...grant, grantees: [didOf(ALICE), didOf(ALICE).toUpperCase().replace("DID:MOI:", "did:moi:")] }, NOW),
-            code(ErrorCode.INVALID_SHAPE));
+        assert.throws(
+            () => validateGrant({ ...grant, grantees: [didOf(ALICE), didOf(ALICE).toUpperCase().replace("DID:MOI:", "did:moi:")] }, NOW),
+            code(ErrorCode.INVALID_SHAPE),
+        );
         assert.throws(() => validateGrant({ ...grant, expiresAt: NOW }, NOW), code(ErrorCode.INVALID_SHAPE));
         assert.throws(() => validateGrant({ ...grant, maxDelegationDepth: 17 }, NOW), code(ErrorCode.INVALID_SHAPE));
     });
@@ -106,8 +119,10 @@ describe("validation", () => {
         const parent = { ...grant, grantId: buildId("grant", ALICE, 1), canDelegate: false, delegationId: buildId("delegation", ALICE, 1) };
         const delegation = { parentId: parent.delegationId, delegateeDid: didOf(ALICE), scope: buy(), expiresAt: NOW + 30 };
         assert.throws(() => validateDelegation(delegation, parent, NOW), code(ErrorCode.DELEGATION_NOT_PERMITTED));
-        assert.throws(() => validateDelegation({ ...delegation, expiresAt: NOW + 61 }, { ...parent, canDelegate: true }, NOW),
-            code(ErrorCode.SCOPE_ESCALATION));
+        assert.throws(
+            () => validateDelegation({ ...delegation, expiresAt: NOW + 61 }, { ...parent, canDelegate: true }, NOW),
+            code(ErrorCode.SCOPE_ESCALATION),
+        );
     });
 });
 
@@ -116,7 +131,8 @@ describe("records and storage, against the contract", () => {
 
     for (const write of creates) {
         it(`encodes a ${write.name} exactly as the registry stores it`, () => {
-            const [decode, encode] = write.kind === "grant" ? [decodeGrantBody, encodeGrantBody] : [decodeDelegationBody, encodeDelegationBody];
+            const [decode, encode] =
+                write.kind === "grant" ? [decodeGrantBody, encodeGrantBody] : [decodeDelegationBody, encodeDelegationBody];
             const stored = hex(write.record);
             assert.deepEqual(encode(decode(stored)), stored);
         });

@@ -1,10 +1,10 @@
 // Reading records. A record's body never changes once written, so bodies are
 // cached; its revocation is read fresh every time.
 
-import type { RegistryBackend } from "../backend/backend.js";
 import { didOf, parseId } from "../core/ids.js";
-import type { DelegationBody, GrantBody } from "../core/records.js";
+import type { DelegationBody, GrantBody } from "../core/record-codec.js";
 import type { RecordSource } from "../core/resolve.js";
+import type { AuthorityRegistryClient } from "../network/clients.js";
 import type { AuthorityId, Delegation, DelegationId, Grant, GrantId, RecordStatus } from "../types.js";
 
 const CACHE_LIMIT = 10_000;
@@ -13,27 +13,37 @@ export class RecordStore {
     readonly #bodies = new Map<AuthorityId, GrantBody | DelegationBody>();
 
     constructor(
-        readonly backend: RegistryBackend,
+        readonly registry: AuthorityRegistryClient,
         private readonly clockSkewSeconds: number,
         private readonly readConcurrency: number,
     ) {}
 
     /** Records that expire before this time are treated as expired. */
     cutoff(): number {
-        return this.backend.now() + this.clockSkewSeconds;
+        return this.registry.now() + this.clockSkewSeconds;
     }
 
     async grant(id: GrantId): Promise<Grant | null> {
-        const [body, revokedAt] = await Promise.all([this.#body(id, () => this.backend.grantBody(id)), this.backend.revokedAt(id)]);
+        const [body, revokedAt] = await Promise.all([this.#body(id, () => this.registry.grantBody(id)), this.registry.revokedAt(id)]);
         if (!body) return null;
-        return { grantId: id, grantorDid: didOf(parseId(id).owner), ...(body as GrantBody), revokedAt, status: this.#status(body, revokedAt) };
+        return {
+            grantId: id,
+            grantorDid: didOf(parseId(id).owner),
+            ...(body as GrantBody),
+            revokedAt,
+            status: this.#status(body, revokedAt),
+        };
     }
 
     async delegation(id: DelegationId): Promise<Delegation | null> {
-        const [body, revokedAt] = await Promise.all([this.#body(id, () => this.backend.delegationBody(id)), this.backend.revokedAt(id)]);
+        const [body, revokedAt] = await Promise.all([this.#body(id, () => this.registry.delegationBody(id)), this.registry.revokedAt(id)]);
         if (!body) return null;
         return {
-            delegationId: id, delegatorDid: didOf(parseId(id).owner), ...(body as DelegationBody), revokedAt, status: this.#status(body, revokedAt),
+            delegationId: id,
+            delegatorDid: didOf(parseId(id).owner),
+            ...(body as DelegationBody),
+            revokedAt,
+            status: this.#status(body, revokedAt),
         };
     }
 
@@ -49,7 +59,7 @@ export class RecordStore {
         const worker = async () => {
             while (next < items.length) {
                 const i = next++;
-                results[i] = await task(items[i]!);
+                results[i] = await task(items[i]);
             }
         };
         await Promise.all(Array.from({ length: Math.min(this.readConcurrency, items.length) }, worker));
@@ -61,7 +71,10 @@ export class RecordStore {
         if (cached) return cached;
         const body = await load();
         if (body) {
-            if (this.#bodies.size >= CACHE_LIMIT) this.#bodies.delete(this.#bodies.keys().next().value!);
+            if (this.#bodies.size >= CACHE_LIMIT) {
+                const oldest = this.#bodies.keys().next();
+                if (!oldest.done) this.#bodies.delete(oldest.value);
+            }
             this.#bodies.set(id, body);
         }
         return body;
