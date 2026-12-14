@@ -1,28 +1,20 @@
-// mal.md Part VI: bindings, a local resolver, a local attenuation checker,
-// id utilities and event streams.
+// js-mal-sdk: register agents, grant them authority, delegate it, and verify it on MOI.
 
-export { AuthorityRegistry } from "./registry.js";
-export type { ConnectOptions, DeployOptions, EventOptions, Page, PageOptions, RegistryOptions, ResolveOptions, WatchOptions, WriteResult } from "./registry.js";
-export type { Receipt, TransportOptions } from "./transport.js";
+export { Mal } from "./mal.js";
+export type { ConnectOptions, DeployOptions, MalContext } from "./mal.js";
 
-export { MoiIdentity, didOf, homeOf, isMoiDid } from "./identity.js";
-export { IDENTITY_LOGIC_ID, REGISTRY_LOGIC_ID } from "./defaults.js";
-export { IDENTITY_MANIFEST } from "./identity-manifest.js";
+export type { GrantsApi } from "./api/grants.js";
+export type { DelegationsApi } from "./api/delegations.js";
+export type { AgentCard, AgentListOptions, AgentsApi, CardUploader, CreateAgentInput, UpdateAgentInput } from "./api/agents.js";
+export type { EventListOptions, EventWatchOptions, EventsApi } from "./api/events.js";
+export type { ListOptions } from "./api/paging.js";
+export type { WriteMethod } from "./api/write-method.js";
 
-export { resolveAuthority } from "./resolver.js";
-export type { RecordSource } from "./resolver.js";
-export { attenuationEscalation, constraintWithin, entryEscalation, isNarrower } from "./attenuation.js";
-export { validateDelegationInput, validateGrantInput, validateScope } from "./validate.js";
-export { buildId, isDelegationId, isGrantId, parseId, routeOf } from "./ids.js";
-export type { ParsedId, Route } from "./ids.js";
-export { decodeLog } from "./events.js";
-export type { RecordedEvent, RegistryEvent } from "./events.js";
-
-export { AuthorityError } from "./errors.js";
-export { ErrorCode, LIMITS, VERSION } from "./constants.js";
+export { accountOf, didOf, isDid } from "./core/ids.js";
+export { validateDelegation, validateGrant } from "./core/validate.js";
+export { buildAgentCard } from "js-moi-agent-registry";
+export { MalError, isMalError } from "./errors.js";
+export { ErrorCode, LIMITS } from "./constants.js";
 export { REGISTRY_MANIFEST } from "./manifest.js";
 
-export type {
-    ConstraintValue, CreateDelegationInput, CreateGrantInput, Delegation, DelegationId, DID, Grant, GrantId, Hex,
-    ResolvedAuthority, ScopeEntry, Status,
-} from "./types.js";
+export type * from "./types.js";

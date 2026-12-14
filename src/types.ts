@@ -1,104 +1,258 @@
-// The data model of mal.md Part II, in the spec's own names.
+// The data model. Records are plain readonly data; the API classes hold the connection.
 
-/** A 0x-prefixed hex string. */
-export type Hex = `0x${string}`;
+import type { InteractionObject, Signature, Wallet } from "js-moi-sdk";
+import type { ErrorCode } from "./constants.js";
 
-/** A DID, as the identity layer knows it. */
-export type DID = string;
+/** A MOI account: `0x` and 64 lowercase hex digits. */
+export type Account = `0x${string}`;
+/** An account as a DID: `did:moi:` and the account's 64 hex digits. */
+export type DID = `did:moi:${string}`;
+/** `grt_<issuer hex>_<n>`: the issuer's n-th grant. */
+export type GrantId = `grt_${string}_${number}`;
+/** `del_<issuer hex>_<n>`: the issuer's n-th delegation. */
+export type DelegationId = `del_${string}_${number}`;
+/** A grant or a delegation: what an agent presents as its authority. */
+export type AuthorityId = GrantId | DelegationId;
+/** `agent_<n>`, assigned by the agent registry. */
+export type AgentId = `agent_${number}`;
 
-/** `grt_<owner-address-hex>_<seq>` (mal.md §2.2). */
-export type GrantId = string;
-/** `del_<owner-address-hex>_<seq>` (mal.md §2.2). */
-export type DelegationId = string;
+// --- Scope -----------------------------------------------------------------------
 
-/** mal.md §2.3 */
 export type ConstraintValue =
-    | { kind: "string"; value: string }
-    | { kind: "number"; value: number }
-    | { kind: "boolean"; value: boolean }
-    | { kind: "strings"; value: string[] }
-    | { kind: "numbers"; value: number[] }
-    | { kind: "ref"; value: string };
+    | { readonly kind: "string"; readonly value: string } // must match exactly
+    | { readonly kind: "number"; readonly value: number } // a ceiling per request
+    | { readonly kind: "boolean"; readonly value: boolean } // must match exactly
+    | { readonly kind: "strings"; readonly value: readonly string[] } // allow-list
+    | { readonly kind: "numbers"; readonly value: readonly number[] }; // allow-list
 
-/** mal.md §2.3: one resource, with the actions and constraints that belong to it. */
+export type ConstraintKind = ConstraintValue["kind"];
+
+/** What may be done with one resource. */
 export interface ScopeEntry {
-    resource: string;
-    actions: string[];
-    constraints: Record<string, ConstraintValue>;
+    readonly resource: string;
+    readonly actions: readonly string[];
+    readonly constraints: Readonly<Record<string, ConstraintValue>>;
 }
 
-export type Status = "active" | "revoked";
+// --- Records -----------------------------------------------------------------------
 
-/** mal.md §2.4 */
+/** Worked out on read: `revoked` wins over `expired`. */
+export type RecordStatus = "active" | "revoked" | "expired";
+
 export interface Grant {
-    version: number;
-    grantId: GrantId;
-    context: string;
-    grantorDid: DID;
-    grantees: DID[];
-    scope: ScopeEntry[];
-    maxDelegationDepth: number;
-    /** Epoch seconds, as are all timestamps. */
-    createdAt: number;
-    expiresAt: number;
-    status: Status;
-    revokedAt: number | null;
+    readonly grantId: GrantId;
+    /** The purpose, from the service's manifest; matched exactly. */
+    readonly context: string;
+    /** Who gave it: the account that wrote it. */
+    readonly grantorDid: DID;
+    /** Who received it; each holds the full scope. */
+    readonly grantees: readonly DID[];
+    readonly scope: readonly ScopeEntry[];
+    /** 0 means it cannot be passed on. */
+    readonly maxDelegationDepth: number;
+    /** Epoch seconds, as are all times. */
+    readonly createdAt: number;
+    readonly expiresAt: number;
+    readonly revokedAt: number | null;
+    readonly status: RecordStatus;
 }
 
-/** mal.md §2.5 */
 export interface Delegation {
-    version: number;
-    delegationId: DelegationId;
-    grantId: GrantId;
-    /** The grant id when depth is 1, else the parent delegation id. */
-    parentId: GrantId | DelegationId;
-    depth: number;
-    delegatorDid: DID;
-    delegateeDid: DID;
-    scope: ScopeEntry[];
-    canDelegate: boolean;
-    createdAt: number;
-    expiresAt: number;
-    status: Status;
-    revokedAt: number | null;
+    readonly delegationId: DelegationId;
+    /** The grant at the top, which supplies the context. */
+    readonly grantId: GrantId;
+    readonly parentId: AuthorityId;
+    /** 1 for a direct child of the grant. */
+    readonly depth: number;
+    /** Who passed it on: the account that wrote it. */
+    readonly delegatorDid: DID;
+    readonly delegateeDid: DID;
+    /** Never wider than the parent's. */
+    readonly scope: readonly ScopeEntry[];
+    readonly canDelegate: boolean;
+    readonly createdAt: number;
+    /** Never later than the parent's. */
+    readonly expiresAt: number;
+    readonly revokedAt: number | null;
+    readonly status: RecordStatus;
 }
 
-/** mal.md §3.7 */
+/** What a grant or delegation allows right now, proven link by link. */
 export interface ResolvedAuthority {
-    grantId: GrantId;
-    /** The root's. */
-    context: string;
-    /** The root's: the identity every action is accountable to. */
-    grantorDid: DID;
-    /** The grantees for a grant ref; the delegatee for a delegation ref. */
-    actorBinding: DID[];
-    /** The leaf's, narrowest by construction. */
-    scope: ScopeEntry[];
-    maxDelegationDepth: number;
+    readonly grantId: GrantId;
+    /** The grant's. */
+    readonly context: string;
+    /** The grant's: who is accountable. */
+    readonly grantorDid: DID;
+    /** Who may act: the grantees, or the leaf delegation's delegatee. */
+    readonly actorBinding: readonly DID[];
+    /** The leaf's, which is the narrowest. */
+    readonly scope: readonly ScopeEntry[];
+    readonly maxDelegationDepth: number;
     /** The leaf's. */
-    expiresAt: number;
-    /** Ids leaf-first, the grant id last. */
-    chain: (GrantId | DelegationId)[];
+    readonly expiresAt: number;
+    /** Leaf first, the grant last. */
+    readonly chain: readonly AuthorityId[];
 }
 
-/** mal.md §3.3 createGrant */
+/** What a service accepts, published by convention at `https://<domain>/.well-known/mal.json`. */
+export interface AuthorityManifest {
+    readonly context: string;
+    readonly resources: Readonly<Record<string, {
+        readonly actions: readonly string[];
+        readonly constraints: Readonly<Record<string, ConstraintKind>>;
+    }>>;
+}
+
+// --- Inputs ------------------------------------------------------------------------
+
 export interface CreateGrantInput {
-    context: string;
-    grantorDid: DID;
-    grantees: DID[];
-    scope: ScopeEntry[];
-    maxDelegationDepth: number;
-    expiresAt: number;
+    /** The service's context, from its manifest. */
+    readonly context: string;
+    /** Who receives it, 1 to 32 DIDs. Give this or `agentId`. */
+    readonly grantees?: readonly string[];
+    /** A registered, active agent to receive it. Give this or `grantees`. */
+    readonly agentId?: string;
+    readonly scope: readonly ScopeEntry[];
+    /** 0 to 16; 0 means it cannot be passed on. */
+    readonly maxDelegationDepth: number;
+    /** In the future. A grant can't be renewed; issue a new one before it runs out. */
+    readonly expiresAt: number;
+    /** When given, the scope must use only what the service accepts. */
+    readonly manifest?: AuthorityManifest;
 }
 
-/** mal.md §3.3 createDelegation. `delegatorDid` is explicit; the SDK computes `depth`. */
 export interface CreateDelegationInput {
-    grantId: GrantId;
-    parentId: GrantId | DelegationId;
-    delegatorDid: DID;
-    delegateeDid: DID;
-    scope: ScopeEntry[];
-    /** Default false. */
-    canDelegate?: boolean;
-    expiresAt: number;
+    /** The grant or delegation this one narrows. */
+    readonly parentId: string;
+    readonly delegateeDid: string;
+    /** Each entry must sit inside one parent entry and keep all of its constraint keys. */
+    readonly scope: readonly ScopeEntry[];
+    /** Default `false`. */
+    readonly canDelegate?: boolean;
+    /** No later than the parent's. */
+    readonly expiresAt: number;
+}
+
+// --- Agents ------------------------------------------------------------------------
+
+export type AgentStatus = "ACTIVE" | "PAUSED" | "DEPRECATED";
+
+export interface AgentProfile {
+    readonly agentId: AgentId;
+    readonly owner: Account;
+    /** The account the agent signs with; its DID is `didOf(wallet)`. */
+    readonly wallet: Account;
+    /** `DEPRECATED` is final. */
+    readonly status: AgentStatus;
+    readonly url: string;
+    readonly cardUri: string;
+    readonly score: bigint;
+    readonly createdAt: number;
+    readonly updatedAt: number;
+}
+
+// --- Verifying ---------------------------------------------------------------------
+
+export interface AuthorizeRequest {
+    /** The grant or delegation the agent presents. */
+    readonly ref: string;
+    /** The caller, as proven by the service's own transport. */
+    readonly agentDid: string;
+    /** The service's own context. */
+    readonly context: string;
+    readonly resource: string;
+    readonly action: string;
+    /** Constraint inputs, taken from the operation itself, never from the agent's claims. */
+    readonly values?: Readonly<Record<string, unknown>>;
+    /** The caller's agent, when it is registered. */
+    readonly agentId?: string;
+}
+
+export interface AuthorizeOptions {
+    /** Require a registered, active agent. Default `true`; set `false` to accept plain DIDs. */
+    readonly requireAgent?: boolean;
+}
+
+/** A constraint a request breaks, and how. */
+export interface Breach {
+    readonly constraint: string;
+    readonly reason: string;
+}
+
+export type AuthorizeResult =
+    | { readonly ok: true; readonly authority: ResolvedAuthority; readonly agent: AgentProfile | null }
+    | {
+        readonly ok: false;
+        readonly code: ErrorCode;
+        readonly reason: string;
+        /** For OUT_OF_SCOPE: every constraint the request breaks, in key order. Empty when the action isn't granted. */
+        readonly breaches?: readonly Breach[];
+    };
+
+// --- Events ------------------------------------------------------------------------
+
+export type RegistryEvent =
+    | { readonly name: "GrantCreated"; readonly grantId: GrantId; readonly grantorDid: DID; readonly context: string }
+    | { readonly name: "GrantRevoked"; readonly grantId: GrantId }
+    | { readonly name: "DelegationCreated"; readonly delegationId: DelegationId; readonly grantId: GrantId; readonly delegatorDid: DID; readonly delegateeDid: DID }
+    | { readonly name: "DelegationRevoked"; readonly delegationId: DelegationId };
+
+/** An event, with where it was recorded. */
+export type RecordedEvent = RegistryEvent & {
+    /** The account whose write emitted it. */
+    readonly account: Account;
+    /** That account's height. */
+    readonly height: number;
+    readonly ixHash: string;
+};
+
+// --- Writes and pages --------------------------------------------------------------
+
+/**
+ * Pays the fuel for someone else's write. Storage collateral still comes from
+ * the sender. Use the object form for a remote sponsor that signs the exact
+ * interaction it is shown.
+ */
+export type FeePayer =
+    | Wallet
+    | { readonly account: string; sign(interaction: InteractionObject): Promise<Signature[]> };
+
+export interface WriteOverrides {
+    /** Default: the client's `fuelPrice`. */
+    readonly fuelPrice?: number;
+    /** Default: simulated, plus a margin. */
+    readonly fuelLimit?: number;
+    readonly feePayer?: FeePayer;
+    /** How long to wait for the receipt. Default 120,000. */
+    readonly timeoutMs?: number;
+}
+
+/** Agent registry writes go through js-moi-agent-registry, which takes fuel settings only. */
+export interface AgentWriteOverrides {
+    readonly fuelPrice?: number;
+    readonly fuelLimit?: number;
+}
+
+export interface WriteResult {
+    readonly hash: string;
+    readonly fuelUsed: number;
+}
+
+export interface Estimate {
+    readonly fuel: number;
+    /** KMOI locked for the storage the write adds, in anu. */
+    readonly collateral: bigint;
+}
+
+export interface Page<T> {
+    readonly items: readonly T[];
+    readonly total: number;
+}
+
+export interface PageOptions {
+    /** Default 0. */
+    readonly offset?: number;
+    /** Default 50, or the list's maximum when lower. */
+    readonly limit?: number;
 }

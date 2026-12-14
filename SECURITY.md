@@ -14,5 +14,7 @@ We will acknowledge your report, keep you updated while we investigate, and cred
 
 ## Scope
 
-- The AuthorityRegistry and MoiIdentity logics in `contracts/`
+- The AuthorityRegistry logic in `contracts/`
 - The JavaScript/TypeScript SDK
+
+Issues in the agent registry or `js-moi-agent-registry` are in scope when they affect `authorize`.

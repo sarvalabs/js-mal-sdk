@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card preview</title>
+<style>
+  /* A stand-in for Claude's chat: it hosts the real card (shared/card.html) and plays sample results. */
+  :root { --bg: #faf9f5; --text: #141413; --muted: #73726c; --bubble: #f0eee6; }
+  :root[data-theme="dark"] { --bg: #262624; --text: #faf9f5; --muted: #9c9a92; --bubble: #30302e; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 80px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #8884; background: transparent; color: var(--text); cursor: pointer; }
+  .user { margin: 26px 0 10px auto; width: fit-content; max-width: 80%; background: var(--bubble); padding: 8px 14px; border-radius: 16px; }
+  .say { color: var(--muted); margin: 10px 0 6px; font-size: 14px; }
+  iframe { width: 100%; border: 0; display: block; height: 120px; border-radius: 12px; }
+  .frame { border: 0.5px solid #1f1e1d40; border-radius: 12px; background: var(--card, #fff); }
+  :root[data-theme="dark"] .frame { --card: #30302e; border-color: #dedcd140; }
+  .log { font: 12px ui-monospace, monospace; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <header><b>Card preview · stand-in for Claude</b><button id="theme">Toggle dark</button></header>
+  <div id="chat"></div>
+</main>
+<script type="module">
+const LIGHT = { "--color-background-primary": "#FFFFFF", "--color-background-secondary": "#F5F4ED", "--color-background-tertiary": "#FAF9F5", "--color-text-primary": "#141413", "--color-text-secondary": "#3D3D3A", "--color-text-tertiary": "#73726C", "--color-text-success": "#265B19", "--color-background-success": "#E9F1DC", "--color-text-danger": "#7F2C28", "--color-background-danger": "#F7ECEC", "--color-text-info": "#3266AD", "--color-background-info": "#D6E4F6", "--color-border-tertiary": "rgba(31,30,29,.15)", "--color-border-secondary": "rgba(31,30,29,.3)", "--color-border-success": "#437426", "--color-border-danger": "#A73D39", "--color-text-warning": "#5A4815", "--color-background-warning": "#F6EEDF" };
+const DARK = { "--color-background-primary": "#30302E", "--color-background-secondary": "#262624", "--color-background-tertiary": "#141413", "--color-text-primary": "#FAF9F5", "--color-text-secondary": "#C2C0B6", "--color-text-tertiary": "#9C9A92", "--color-text-success": "#7AB948", "--color-background-success": "#1B4614", "--color-text-danger": "#EE8884", "--color-background-danger": "#602A28", "--color-text-info": "#80AADD", "--color-background-info": "#253E5F", "--color-border-tertiary": "rgba(222,220,209,.15)", "--color-border-secondary": "rgba(222,220,209,.3)", "--color-border-success": "#599130", "--color-border-danger": "#CD5C58", "--color-text-warning": "#D1A041", "--color-background-warning": "#483A0F" };
+let dark = new URLSearchParams(location.search).has("dark");
+document.documentElement.dataset.theme = dark ? "dark" : "light";
+
+const qr = await fetch(`/api/qr.svg?uri=${encodeURIComponent("wc:preview@2?relay-protocol=irn&symKey=0000000000000000000000000000000000000000000000000000000000000000")}`).then((r) => r.text());
+const did = "did:moi:000000000b9afa2183995acbe945561a3021156609519ebefeac987600000000";
+const soon = (min) => new Date(Date.now() + min * 60000).toISOString();
+const steps = (fail) => [
+  { label: "Quote from Orchard", ok: true, detail: "1 × iPhone 17, ₹89,900" },
+  { label: "Signed by the agent", ok: true, detail: "key of did:moi:00000000fa9b…000000 on MOI" },
+  { label: "Permission live on MOI", ok: fail !== "live", detail: fail === "live" ? "your permission was revoked" : "granted by did:moi:000000000b9a…000000" },
+  ...(fail === "live" ? [] : [{ label: "The agent holds it", ok: true }, { label: "Inside what you signed", ok: fail !== "scope", detail: fail === "scope" ? "iPhone 18 Pro isn't a product you allowed" : undefined }]),
+];
+const terms = { agent: "Atlas", agent_label: "Atlas, in your chat", context: "iPhone 17 for me", products: ["iphone-17", "magsafe-charger"], sellers: ["orchard-official"], max_per_order: "₹95,000", pay_to: ["orchard"], minutes: 15, expires_at: soon(15) };
+const signing = { method: "registry.createGrant", input: { context: "iPhone 17 for me", grantorDid: did, grantees: ["did:moi:00000000fa9bcbbf3c8acbf197404066fd9f62c31a7154d85350b86d00000000"], scope: [{ resource: "shop:order", actions: ["buy"], constraints: { sellers: ["orchard-official"], products: ["iphone-17", "magsafe-charger"], max_amount: 95000 } }], maxDelegationDepth: 0, expiresAt: 1798000000 } };
+
+let walletPolls = 0, approvalPolls = 0;
+const SAMPLES = [
+  { say: "Connect my MOI wallet.", result: { kind: "wallet", status: "scan", view: { connected: false } },
+    status: () => { walletPolls++; return { wallet: walletPolls < 4 ? { connected: false, qr_svg: qr } : walletPolls < 7 ? { connected: false, signing_in: true, did, qr_svg: undefined } : { connected: true, did, delivered: false, network: "MOI private devnet" } }; } },
+  { say: "Let Atlas buy an iPhone 17 or a MagSafe Charger, up to ₹95,000 per order, for 15 minutes.", result: { kind: "grant_draft", status: "draft", draft_id: "draft_1", view: { draft_id: "draft_1",
+      terms: { agent: "Atlas", agent_type: "interactive", context: "iPhone 17 for me", products: ["iphone-17", "magsafe-charger"], sellers: ["orchard-official"], max_amount: 95000, max_total: 100000, minutes: 15 },
+      options: { agents: [{ name: "Atlas", type: "interactive" }, { name: "Sentinel", type: "autonomous" }], products: [{ id: "iphone-17", name: "iPhone 17" }, { id: "iphone-18-pro", name: "iPhone 18 Pro" }, { id: "magsafe-charger", name: "MagSafe Charger" }], sellers: [{ id: "orchard-official", name: "Orchard Official" }, { id: "second-bloom", name: "Second Bloom" }] } } },
+    send: (args) => ({ outcome: { approval_id: "apv_9", status: "waiting", message: "waiting" }, action: "grant", terms: { agent: args.agent, context: args.context, products: args.products, sellers: args.sellers, max_per_order: `₹${args.max_amount.toLocaleString("en-IN")}`, budget: `₹${args.max_total.toLocaleString("en-IN")}`, pay_to: ["orchard"], minutes: args.minutes, expires_at: soon(args.minutes) }, signing: { method: "registry.createGrant", input: args } }),
+    status: () => ({ approval: { status: "waiting" } }) },
+  { say: "Let Atlas buy an iPhone 17 or a MagSafe Charger, up to ₹95,000, for 15 minutes.", result: { kind: "approval", approval_id: "apv_1", status: "waiting", view: { action: "grant", terms, signing } },
+    status: (a) => a.approval_id ? (approvalPolls++ < 3 ? { approval: { status: "waiting" } } : { approval: { status: "approved", delivered: true, result: { permission_id: "grt_0b9afa21_7", tx: "0x9f2c4be1d0a6e47b1c3a" } } }) : { permissions: [{ status: "live", expires_at: terms.expires_at }] },
+    grant: () => ({ grant: { ...signing.input, version: 1, grantId: "grt_0b9afa21_7", createdAt: 1797999100, status: "active", revokedAt: null }, tx: { created: "0x9f2c4be1d0a6e47b1c3a" }, registry: "0x200000003e6c51e0457c7535626abd33e7d92abcaa2d5ccf0168365900000000" }) },
+  { say: "Buy me the iPhone 17.", result: { kind: "order", accepted: true, view: { item: "1 × iPhone 17 · Orchard Official", amount_text: "₹89,900", agent: "Atlas", permission_id: "grt_0b9afa21_7", steps: steps(), sdk: "resolveAuthority(grt_0b9afa21_7) → live · chain 1 · granted by did:moi:000000000b9a…000000" } } },
+  { say: "", result: { kind: "payment", paid: true, view: { item: "iPhone 17", payee: "orchard", amount_text: "₹89,900", agent: "Atlas", permission_id: "grt_0b9afa21_7", receipt_id: "rcpt_81c2", steps: [{ label: "Request from the merchant", ok: true, detail: "orchard · ₹89,900" }, { label: "Not paid before", ok: true }, ...steps().slice(1)] } } },
+  { say: "Get me the iPhone 18 Pro instead.", result: { kind: "order", accepted: false, code: "OUT_OF_SCOPE", reason: "iPhone 18 Pro isn't a product you allowed", view: { item: "1 × iPhone 18 Pro · Orchard Official", amount_text: "₹1,09,999", agent: "Atlas", permission_id: "grt_0b9afa21_7", steps: steps("scope"), sdk: "resolveAuthority(grt_0b9afa21_7) → live · chain 1" } } },
+  { say: "Revoke Atlas's permission.", result: { kind: "approval", approval_id: "apv_2", status: "approved", result: { revoked: [{ permission_id: "grt_0b9afa21_7" }] }, view: { action: "revoke", permissions: [{ permission_id: "grt_0b9afa21_7", context: "iPhone 17 for me", products: ["iphone-17", "magsafe-charger"], max_per_order: "₹95,000", to: ["Atlas"], status: "live" }] } } },
+  { say: "Buy the case.", result: { kind: "order", accepted: false, code: "GRANT_REVOKED", reason: "your permission was revoked", view: { item: "1 × MagSafe Charger · Orchard Official", amount_text: "₹2,999", agent: "Atlas", permission_id: "grt_0b9afa21_7", steps: steps("live"), sdk: "resolveAuthority(grt_0b9afa21_7) → GRANT_REVOKED" } } },
+  { say: "What permissions have I given?", result: { kind: "permissions", permissions: [
+    { permission_id: "grt_0b9afa21_8", status: "live", to: ["scout"], context: "Scout: iPhone 17 under ₹76,000", products: ["iphone-17"], sellers: ["orchard-official"], max_per_order: "₹76,000", expires_at: soon(18) },
+    { permission_id: "grt_0b9afa21_7", status: "revoked", to: ["Atlas"], context: "iPhone 17 for me", products: ["iphone-17", "magsafe-charger"], sellers: ["orchard-official"], max_per_order: "₹95,000", expires_at: soon(9) },
+    { permission_id: "grt_0b9afa21_6", status: "expired", to: ["Atlas"], context: "one minute", products: ["magsafe-charger"], sellers: ["orchard-official"], max_per_order: "₹5,000", expires_at: soon(-3) } ] } },
+  { say: "What's on sale?", result: { kind: "products", listings: [
+    { name: "iPhone 17", seller: "orchard-official", seller_name: "Orchard Official", price_text: "₹89,900", note: "Official warranty" },
+    { name: "iPhone 18 Pro", seller: "orchard-official", seller_name: "Orchard Official", price_text: "₹1,09,999", note: "Official warranty" },
+    { name: "iPhone 17", seller: "second-bloom", seller_name: "Second Bloom", price_text: "₹64,999", note: "Imported. No warranty. Ships in 3 weeks." } ] } },
+  { say: "Create a shopping agent called Scout.", result: { kind: "agent", name: "scout", label: "Scout, a shopping routine", created: true, did: "did:moi:00000000c41d77a2be8f3e0a95b2c7d6e1f0a3b4c5d6e7f8a9b0c1d200000000", routine_connectors: { mal: "https://…/mcp", orchard: "https://…/mcp", tessera: "https://…/mcp" } } },
+];
+
+const chat = document.getElementById("chat");
+const frames = [];
+for (const sample of SAMPLES) {
+  if (sample.say) chat.insertAdjacentHTML("beforeend", `<div class="user">${sample.say}</div>`);
+  const wrap = document.createElement("div");
+  wrap.className = "frame";
+  const frame = document.createElement("iframe");
+  frame.src = "/card.html";
+  wrap.append(frame);
+  const log = document.createElement("div");
+  log.className = "log";
+  chat.append(wrap, log);
+  frames.push({ frame, sample, log });
+}
+
+const context = () => ({ theme: dark ? "dark" : "light", styles: { variables: dark ? DARK : LIGHT }, displayMode: "inline", platform: "web" });
+window.addEventListener("message", (event) => {
+  const entry = frames.find((f) => f.frame.contentWindow === event.source);
+  const msg = event.data;
+  if (!entry || msg?.jsonrpc !== "2.0") return;
+  const reply = (result) => entry.frame.contentWindow.postMessage({ jsonrpc: "2.0", id: msg.id, result }, "*");
+  if (msg.method === "ui/initialize") return reply({ protocolVersion: msg.params.protocolVersion, hostInfo: { name: "preview", version: "1" }, hostCapabilities: { serverTools: {}, message: {} }, hostContext: context() });
+  if (msg.method === "ui/notifications/initialized") return entry.frame.contentWindow.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "{}" }], structuredContent: entry.sample.result } }, "*");
+  if (msg.method === "ui/notifications/size-changed") return void (entry.frame.style.height = `${Math.ceil(msg.params.height)}px`);
+  if (msg.method === "tools/call") {
+    const name = msg.params.name;
+    const structuredContent = name === "ui_grant" ? entry.sample.grant?.() : name === "ui_send_grant" ? entry.sample.send?.(msg.params.arguments ?? {}) : entry.sample.status?.(msg.params.arguments ?? {});
+    return reply({ content: [{ type: "text", text: "ok" }], structuredContent });
+  }
+  if (msg.method === "ui/message") { entry.log.textContent = `→ sends to chat: “${msg.params.content?.[0]?.text}”`; return reply({}); }
+  if (msg.id !== undefined) reply({});
+});
+document.getElementById("theme").onclick = () => { location.search = dark ? "" : "?dark"; };
+</script>
+</body>
+</html>

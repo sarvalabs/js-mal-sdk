@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.1.0-rc2 (2026-12-14)
+
+A redesign around one client, `Mal`, with agents built in. Breaking: v1 code
+and v1 registry deployments don't carry over.
+
+### Contracts
+
+- **AuthorityRegistry v2.** Each record is stored in its issuer's account as
+  one POLO-encoded value, with its revocation time beside it, and is numbered
+  there. This cuts storage collateral by more than two thirds, and writes from
+  different accounts never contend. No logic state; called with `NoLock`.
+- Grantees and delegatees are stored as accounts, constraints as five fields,
+  and a depth-1 delegation's parent as empty; events don't repeat the issuer.
+- Only a record's issuer revokes it. Read endpoints return the encoded record.
+  The SDK, not the contract, refuses revoking an expired record.
+- **MoiIdentity removed.** A DID is `did:moi:<account>`, with nothing to
+  register.
+
+### SDK
+
+- `Mal.connect(signer | provider)`, with `mal.grants`, `mal.delegations`,
+  `mal.agents` and `mal.events`, plus `authorize`, `resolve` and `isAuthentic`.
+- Agents: register, publish cards, pause, resume, retire and transfer, through
+  the MOI agent registry. Grants can name an `agentId`, and `authorize`
+  requires a registered, active agent by default.
+- Reads come straight from contract storage: no key, sender account or fuel.
+- Every grant and delegation write has an `.estimate()` that returns fuel and
+  storage collateral. Writes accept a fee payer.
+- Records no longer carry a version; `UNSUPPORTED_VERSION` is gone.
+- `mal.events` reports only what the registry emitted to the account read, not
+  the logs of other accounts' interactions it took part in, such as one it paid
+  fees for, and drops the logs of interactions that reverted. Each event's
+  `ixHash` is the interaction that recorded it.
+- `authorize` reports every constraint a request breaks (`breaches`), in key
+  order, so a service can explain a refusal its own way.
+- `Mal.deploy` sends the new logic a storage fund (`storageFund`, default 25
+  KMOI); without one, the network reverts the deploy.
+- Default fuel price 50, the lowest the network accepts. It applies to agent
+  writes too.
+- `Mal.connect` uses devnet's AuthorityRegistry and agent registry by default.
+- Docs: getting started, concepts, a per-method API reference, and guides for
+  verifying a service, designing scopes, and writes and fees. An agent skill in
+  `js-mal-skills/`.
+- Requires js-moi-sdk 0.9.0-rc3.
+- Overrides protobufjs to 7.6.6, clearing the high-severity advisories that
+  js-moi-sdk pulls in through peer-id. CI fails on any high-severity advisory.
+
 ## 0.1.0-rc1 (2026-10-22)
 
 First release of the SDK and the on-chain core, implementing the MOI

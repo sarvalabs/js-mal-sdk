@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>MOI Authority</title>
+<style>
+  /* Host tokens first (Claude passes them in); the fallbacks only matter outside Claude. */
+  :root {
+    --bg: var(--color-background-primary, #ffffff);
+    --bg-2: var(--color-background-secondary, #f5f4ed);
+    --bg-3: var(--color-background-tertiary, #faf9f5);
+    --text: var(--color-text-primary, #141413);
+    --text-2: var(--color-text-secondary, #3d3d3a);
+    --text-3: var(--color-text-tertiary, #73726c);
+    --line: var(--color-border-tertiary, rgba(31, 30, 29, .15));
+    --line-2: var(--color-border-secondary, rgba(31, 30, 29, .3));
+    --ok: var(--color-text-success, #265b19);
+    --ok-bg: var(--color-background-success, #e9f1dc);
+    --ok-line: var(--color-border-success, #437426);
+    --bad: var(--color-text-danger, #7f2c28);
+    --bad-bg: var(--color-background-danger, #f7ecec);
+    --bad-line: var(--color-border-danger, #a73d39);
+    --warn: var(--color-text-warning, #5a4815);
+    --warn-bg: var(--color-background-warning, #f6eedf);
+    --info: var(--color-text-info, #3266ad);
+    --info-bg: var(--color-background-info, #d6e4f6);
+    --r-sm: var(--border-radius-sm, 6px);
+    --r-md: var(--border-radius-md, 8px);
+    --r-lg: var(--border-radius-lg, 10px);
+    --r-xl: var(--border-radius-xl, 12px);
+    --sans: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+    --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+    --moi: #5b5bd6;
+    --moi-2: #8b5cf6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: var(--color-background-primary, #30302e); --bg-2: var(--color-background-secondary, #262624); --bg-3: var(--color-background-tertiary, #141413);
+      --text: var(--color-text-primary, #faf9f5); --text-2: var(--color-text-secondary, #c2c0b6); --text-3: var(--color-text-tertiary, #9c9a92);
+      --line: var(--color-border-tertiary, rgba(222, 220, 209, .15)); --line-2: var(--color-border-secondary, rgba(222, 220, 209, .3));
+      --ok: var(--color-text-success, #7ab948); --ok-bg: var(--color-background-success, #1b4614); --ok-line: var(--color-border-success, #599130);
+      --bad: var(--color-text-danger, #ee8884); --bad-bg: var(--color-background-danger, #602a28); --bad-line: var(--color-border-danger, #cd5c58);
+      --warn: var(--color-text-warning, #d1a041); --warn-bg: var(--color-background-warning, #483a0f);
+      --info: var(--color-text-info, #80aadd); --info-bg: var(--color-background-info, #253e5f);
+      --moi: #8b8bf0; --moi-2: #a78bfa;
+    }
+  }
+  :root[data-theme="dark"] { --moi: #8b8bf0; --moi-2: #a78bfa; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { font-family: var(--sans); color: var(--text); font-size: var(--font-text-sm-size, 14px); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  #root { padding: 2px; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--text-3); }
+  .small { font-size: 12px; }
+
+  .card { border-radius: var(--r-xl); overflow: hidden; animation: rise .35s cubic-bezier(.2, .8, .2, 1) both; }
+  .head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px; }
+  .head-text { flex: 1; min-width: 0; }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+  .title { font-size: var(--font-heading-md-size, 16px); font-weight: 600; margin-top: 2px; }
+  .sub { color: var(--text-2); font-size: 13px; margin-top: 2px; }
+  .body { padding: 0 16px 16px; }
+  .divider { height: 1px; background: var(--line); margin: 0 16px; }
+
+  .mark { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; color: #fff; font-weight: 700; font-size: 15px; }
+  .mark.moi { background: linear-gradient(135deg, var(--moi), var(--moi-2)); }
+  .mark.shop { background: linear-gradient(135deg, #f97316, #f43f5e); }
+  .mark.pay { background: linear-gradient(135deg, #0ea5e9, #14b8a6); }
+  .mark svg { width: 20px; height: 20px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.wait { background: var(--info-bg); color: var(--info); }
+  .pill.off { background: var(--bg-2); color: var(--text-3); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.wait .dot { animation: blink 1.2s ease-in-out infinite; }
+
+  /* --- wallet ---------------------------------------------------------- */
+  .pair { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+  @media (max-width: 460px) { .pair { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+  .qr-frame { position: relative; width: 208px; height: 208px; padding: 14px; background: #fff; border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 10px 30px -12px rgba(91, 91, 214, .45); }
+  .qr-frame svg { width: 100%; height: 100%; display: block; }
+  .qr-frame::before, .qr-frame::after { content: ""; position: absolute; inset: -6px; border-radius: 20px; pointer-events: none; }
+  .qr-frame::before { border: 2px solid transparent; background: linear-gradient(135deg, var(--moi), var(--moi-2)) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: .9; }
+  .qr-frame .scan { position: absolute; left: 14px; right: 14px; height: 2px; top: 14px; background: linear-gradient(90deg, transparent, var(--moi), transparent); box-shadow: 0 0 12px var(--moi); animation: scan 2.4s ease-in-out infinite; border-radius: 2px; }
+  .qr-skel { width: 100%; height: 100%; border-radius: 8px; background: linear-gradient(90deg, #eee 0%, #f7f7f7 50%, #eee 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+  .steps-how { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .steps-how li { display: flex; gap: 10px; align-items: flex-start; color: var(--text-2); }
+  .steps-how b { color: var(--text); font-weight: 600; }
+  .num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--bg-2); color: var(--text-2); }
+  .num.done { background: var(--ok-bg); color: var(--ok); }
+  .num.now { background: linear-gradient(135deg, var(--moi), var(--moi-2)); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--moi) 18%, transparent); }
+  .foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--bg-2); color: var(--text-3); font-size: 12px; }
+  .foot svg { width: 14px; height: 14px; flex: none; }
+
+  .phone-wait { display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: var(--r-lg); background: var(--info-bg); color: var(--info); }
+  .phone-wait .ph { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; }
+  .phone-wait .ph svg { width: 26px; height: 26px; position: relative; z-index: 1; animation: nudge 2.4s ease-in-out infinite; }
+  .phone-wait .ph::before, .phone-wait .ph::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid currentColor; opacity: 0; animation: ripple 2s ease-out infinite; }
+  .phone-wait .ph::after { animation-delay: 1s; }
+  
+  .phone-wait b { color: var(--text); display: block; }
+  .phone-wait span { color: var(--text-2); font-size: 13px; }
+
+  .done-row { display: flex; align-items: center; gap: 14px; }
+  .check { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--ok-bg); color: var(--ok); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+  .check svg path { stroke-dasharray: 30; stroke-dashoffset: 30; animation: draw .45s .15s ease-out forwards; }
+  .check.bad { background: var(--bad-bg); color: var(--bad); }
+  .check svg { width: 24px; height: 24px; }
+  
+  .did { font-family: var(--mono); font-size: 12px; color: var(--text-2); word-break: break-all; }
+
+  /* --- permission draft: edit, then send to the phone ------------------- */
+  .form { display: grid; gap: 12px; margin: 2px 0 14px; }
+  .field { display: grid; gap: 6px; }
+  .field > span { font-size: 12px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
+  .field .err { font-size: 12px; color: var(--bad); min-height: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip-opt { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+  .chip-opt[aria-pressed="true"] { border-color: var(--moi); background: color-mix(in srgb, var(--moi) 12%, var(--bg)); color: var(--text); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 460px) { .row2 { grid-template-columns: 1fr; } }
+  .input { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--bg); }
+  .input:focus-within { border-color: var(--moi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--moi) 18%, transparent); }
+  .input input, .input select { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+  .input .unit { color: var(--text-3); font-size: 13px; }
+  .input input + select { flex: none; width: auto; color: var(--text-2); }
+  .field.bad .input { border-color: var(--bad-line); }
+  .send-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .send { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border: 0; border-radius: var(--r-md); background: linear-gradient(135deg, var(--moi), var(--moi-2)); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .send[disabled] { opacity: .5; cursor: default; }
+  .send svg { width: 16px; height: 16px; }
+  .send-note { font-size: 12px; color: var(--text-3); flex: 1; min-width: 180px; }
+
+  /* --- terms (a permission) ------------------------------------------ */
+  .terms { display: grid; grid-template-columns: 112px 1fr; gap: 8px 12px; margin: 2px 0 14px; }
+  .terms dt { color: var(--text-3); font-size: 13px; padding-top: 2px; }
+  .terms dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 500; }
+  .chip.strong { background: color-mix(in srgb, var(--moi) 12%, transparent); border-color: color-mix(in srgb, var(--moi) 35%, transparent); color: var(--text); }
+  .big { font-size: 15px; font-weight: 600; }
+  .stamp-wrap { position: relative; }
+  .stamp { position: absolute; right: 8px; top: -6px; transform: rotate(-8deg); padding: 4px 10px; border: 2px solid currentColor; border-radius: 8px; font-weight: 800; letter-spacing: .12em; font-size: 13px; animation: stamp .45s cubic-bezier(.2, 1.4, .4, 1) both; background: var(--bg); }
+  .stamp.bad { color: var(--bad-line); }
+  .stamp.ok { color: var(--ok-line); }
+  .stamp.off { color: var(--text-3); }
+
+  .state { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-lg); }
+  .state.ok { background: var(--ok-bg); }
+  .state.bad { background: var(--bad-bg); }
+  .state b { display: block; }
+  .state.ok b { color: var(--ok); }
+  .state.bad b { color: var(--bad); }
+  .state span { color: var(--text-2); font-size: 13px; }
+  .state .check { width: 34px; height: 34px; }
+  .state .check svg { width: 18px; height: 18px; }
+
+  .timer { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .ring { width: 22px; height: 22px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 3; }
+  .ring .track { stroke: var(--line-2); }
+  .ring .val { stroke: var(--moi); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  .timer.low .ring .val { stroke: var(--bad-line); }
+
+  /* --- checks (an order, a payment) ---------------------------------- */
+  .item { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--bg-2); margin-bottom: 12px; }
+  .item .name { font-weight: 600; }
+  .item .amt { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .checks { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 2px; }
+  .checks li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 4px; opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s; }
+  .checks li.show { opacity: 1; transform: none; }
+  .checks .ic { width: 20px; height: 20px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 800; margin-top: 1px; }
+  .checks .pass .ic { background: var(--ok-bg); color: var(--ok); }
+  .checks .fail .ic { background: var(--bad-bg); color: var(--bad); }
+  .checks .lbl { font-weight: 500; }
+  .checks .det { color: var(--text-3); font-size: 12.5px; }
+  .checks .fail .det { color: var(--bad); }
+  .verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; opacity: 0; transition: opacity .3s; }
+  .verdict.show { opacity: 1; }
+  .badge { padding: 5px 12px; border-radius: 8px; font-weight: 800; letter-spacing: .08em; font-size: 12.5px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .verdict.show .badge { animation: stamp .4s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .code { font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+  .reason { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bad-bg); color: var(--bad); font-weight: 500; }
+  .sdk { margin-top: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--text-3); padding: 8px 10px; border-radius: var(--r-md); background: var(--bg-3); border: 1px solid var(--line); overflow-wrap: anywhere; }
+  .sdk .k { color: var(--moi); }
+
+  /* --- lists ----------------------------------------------------------- */
+  .rows { display: grid; gap: 8px; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--bg); animation: rise .3s both; }
+  .row .r-title { font-weight: 600; }
+  .row .r-sub { color: var(--text-3); font-size: 12.5px; grid-column: 1 / -1; }
+  .row .r-right { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row.warn { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn-bg) 55%, var(--bg)); }
+  .row.dim { opacity: .62; }
+
+  /* --- raw ------------------------------------------------------------- */
+  .raw-toggle { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; min-height: 36px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .raw-toggle:hover { background: var(--bg-2); color: var(--text); }
+  .raw-toggle svg { width: 14px; height: 14px; transition: transform .2s; }
+  .raw-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .raw { margin-top: 10px; border-radius: var(--r-lg); background: var(--bg-3); border: 1px solid var(--line); overflow: hidden; animation: rise .25s both; }
+  .raw-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--text-3); }
+  .raw pre { margin: 0; padding: 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; color: var(--text-2); }
+  .raw .jk { color: var(--moi); }
+  .raw .js { color: var(--ok); }
+  .raw .jn { color: var(--warn); }
+  .copy { border: 0; background: transparent; color: var(--text-3); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  .copy:hover { color: var(--text); background: var(--bg-2); }
+
+  .skeleton { padding: 16px; display: grid; gap: 10px; }
+  .skeleton div { height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--bg-2) 0%, var(--bg-3) 50%, var(--bg-2) 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes blink { 50% { opacity: .3; } }
+  @keyframes scan { 0%, 100% { top: 14px; } 50% { top: calc(100% - 16px); } }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  @keyframes ripple { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+  @keyframes nudge { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-10deg); } 85% { transform: rotate(10deg); } 95% { transform: rotate(-4deg); } }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes stamp { from { transform: rotate(-8deg) scale(1.8); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
+  .verdict .badge { transform: none; }
+  @keyframes stamp-flat { from { transform: scale(1.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .verdict.show .badge { animation-name: stamp-flat; }
+  
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<div id="root"><div class="card"><div class="skeleton"><div style="width:40%"></div><div style="width:85%"></div><div style="width:70%"></div></div></div></div>
+<script type="module">
+import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from "https://unpkg.com/@modelcontextprotocol/ext-apps@1.7.5/dist/src/app-with-deps.js";
+
+const root = document.getElementById("root");
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const short = (id) => {
+  const padded = /^(0x|did:moi:)0{8}([0-9a-f]{48})0{8}$/i.exec(id ?? "");
+  if (padded) return `${padded[1]}${padded[2].slice(0, 8)}…${padded[2].slice(-6)}`;
+  return id && id.length > 22 ? `${id.slice(0, 14)}…${id.slice(-6)}` : id ?? "";
+};
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
+const nameOf = (agent) => agent || "the agent";
+const PRODUCT = { "iphone-18-pro": "iPhone 18 Pro", "iphone-17": "iPhone 17", "iphone-air": "iPhone Air", "macbook-air-m5": "MacBook Air 13\" (M5)", "airpods-pro-3": "AirPods Pro 3", "apple-watch-se-3": "Apple Watch SE 3", "airtag-4": "AirTag 4-pack", "magsafe-charger": "MagSafe Charger" };
+const SELLER = { "orchard-official": "Orchard Official", "second-bloom": "Second Bloom", "grey-harbour": "Grey Harbour", flashfruit: "FlashFruit" };
+const PAYEE = { orchard: "Orchard" };
+
+const ICON = {
+  phone: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  key: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M17 6l2 2M15 8l2 2"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+  cross: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
+  chev: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>`,
+  bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/></svg>`,
+};
+
+// --- talking to Claude ------------------------------------------------------------
+
+const app = new App({ name: "MOI Authority", version: "1.0.0" });
+let data = null;
+let timers = [];
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+const every = (fn, ms) => timers.push(setInterval(fn, ms));
+const stopAll = () => { timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = []; };
+
+const theme = (ctx) => {
+  if (!ctx) return;
+  if (ctx.theme) applyDocumentTheme(ctx.theme);
+  if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  if (ctx.styles?.css?.fonts) applyHostFonts(ctx.styles.css.fonts);
+};
+app.onhostcontextchanged = theme;
+app.ontoolresult = (result) => {
+  data = result.structuredContent ?? (() => { try { return JSON.parse(result.content?.[0]?.text ?? "{}"); } catch { return {}; } })();
+  stopAll();
+  render();
+};
+app.onteardown = async () => { stopAll(); return {}; };
+
+const status = async (args) => {
+  try {
+    const r = await app.callServerTool({ name: "ui_status", arguments: args });
+    return r.structuredContent ?? null;
+  } catch { return null; }
+};
+/**
+ * When a phone step finishes, Claude is usually waiting on it in a tool call and
+ * hears at once. If no tool call has told it a few seconds later (its turn had
+ * ended), the card says it in the chat, once, so you never have to.
+ */
+const tellUnlessDelivered = (delivered, text) => later(async () => { if (!(await delivered())) tell(text); }, 4000);
+let told = false;
+const tell = (text) => {
+  if (told) return;
+  told = true;
+  app.sendMessage({ role: "user", content: [{ type: "text", text }] }).catch(() => {});
+};
+
+// --- shared pieces ------------------------------------------------------------------
+
+const header = (mark, eyebrow, title, sub, right = "") => `
+  <div class="head">
+    <div class="mark ${mark}">${mark === "moi" ? ICON.shield : mark === "shop" ? "S" : mark === "pay" ? "P" : ICON.bot}</div>
+    <div class="head-text"><div class="eyebrow">${eyebrow}</div><div class="title">${title}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>
+    ${right}
+  </div>`;
+
+const json = (value) => JSON.stringify(value, null, 2).replace(/("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[^"\d\-tfn]+|./g, (m, str, colon, lit) => {
+  if (str) return colon ? `<span class="jk">${esc(str)}</span>${colon}` : `<span class="js">${esc(str)}</span>`;
+  if (lit || /^-?\d/.test(m)) return `<span class="jn">${esc(m)}</span>`;
+  return esc(m);
+});
+
+/** A "view raw" toggle: `load` returns { label, value } when opened. */
+const rawBlock = (id, label, load) => {
+  later(() => {
+    const btn = document.getElementById(`${id}-btn`);
+    const box = document.getElementById(`${id}-box`);
+    if (!btn) return;
+    btn.onclick = async () => {
+      const open = btn.getAttribute("aria-expanded") === "true";
+      btn.setAttribute("aria-expanded", String(!open));
+      if (open) { box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="raw"><div class="skeleton"><div style="width:60%"></div><div style="width:80%"></div></div></div>`;
+      const { title, value } = await load();
+      const text = JSON.stringify(value, null, 2);
+      box.innerHTML = `<div class="raw"><div class="raw-head"><span>${esc(title)}</span><button class="copy" id="${id}-copy">Copy</button></div><pre>${json(value)}</pre></div>`;
+      document.getElementById(`${id}-copy`).onclick = () => navigator.clipboard?.writeText(text).then(() => (document.getElementById(`${id}-copy`).textContent = "Copied"), () => {});
+    };
+  }, 0);
+  return `<button class="raw-toggle" id="${id}-btn" aria-expanded="false">${ICON.chev}${esc(label)}</button><div id="${id}-box"></div>`;
+};
+
+const countdown = (el, expiresAt, total) => {
+  const tick = () => {
+    const left = Math.max(0, Math.floor((new Date(expiresAt) - Date.now()) / 1000));
+    const m = Math.floor(left / 60), s = String(left % 60).padStart(2, "0");
+    const frac = total ? Math.min(1, left / total) : 1;
+    const c = 2 * Math.PI * 9;
+    el.className = `timer ${left < 60 ? "low" : ""}`;
+    el.innerHTML = left > 0
+      ? `<svg class="ring" viewBox="0 0 22 22"><circle class="track" cx="11" cy="11" r="9"/><circle class="val" cx="11" cy="11" r="9" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - frac)}"/></svg>${m}:${s} left`
+      : `<span class="muted">Ended on its own</span>`;
+    return left;
+  };
+  tick();
+  const t = setInterval(() => { if (tick() === 0) { clearInterval(t); onExpired?.(); } }, 1000);
+  timers.push(t);
+};
+let onExpired = null;
+
+const termsList = (t) => `
+  <dl class="terms">
+    <dt>Products</dt><dd>${(t.products ?? []).map((p) => `<span class="chip strong">${esc(PRODUCT[p] ?? p)}</span>`).join("")}</dd>
+    <dt>Sellers</dt><dd>${(t.sellers ?? []).map((p) => `<span class="chip">${esc(SELLER[p] ?? p)}</span>`).join("")}</dd>
+    <dt>Per order</dt><dd><span class="big">up to ${esc(t.max_per_order)}</span></dd>
+    ${t.budget ? `<dt>In total</dt><dd><span class="big">up to ${esc(t.budget)}</span></dd>` : ""}
+    <dt>Pays</dt><dd>${(t.pay_to ?? []).map((p) => `<span class="chip">${esc(PAYEE[p] ?? p)}</span>`).join("")}<span class="muted small">via Tessera</span></dd>
+    <dt>Lasts</dt><dd><span id="timer">${t.minutes ? `${esc(t.minutes)} min` : ""}</span></dd>
+  </dl>`;
+
+// --- wallet -----------------------------------------------------------------------
+
+const renderWallet = () => {
+  let w = { ...(data.view ?? {}), connected: data.status === "connected" || data.view?.connected };
+  let sawWaiting = false;
+  const draw = () => {
+    const step = w.connected ? 3 : w.signing_in ? 2 : 1;
+    if (step === 3) {
+      root.innerHTML = `<div class="card">
+        ${header("moi", "MOI Wallet", "Your phone is connected", "", `<span class="pill ok"><span class="dot"></span>Connected</span>`)}
+        <div class="body"><div class="done-row"><div class="check">${ICON.check}</div>
+          <div style="min-width:0"><div style="font-weight:600">You sign every permission on your phone</div><div class="did">${esc(w.did ?? data.did ?? "")}</div></div></div></div>
+        <div class="foot">${ICON.lock}Your key stays on your phone. This server can't sign for you. ${esc(w.network ?? "")}</div></div>`;
+      return;
+    }
+    const qr = w.qr_svg ? `<div class="qr-frame">${w.qr_svg}<div class="scan"></div></div>` : `<div class="qr-frame"><div class="qr-skel"></div></div>`;
+    root.innerHTML = `<div class="card">
+      ${header("moi", "MOI Wallet · WalletConnect", step === 1 ? "Scan to connect your phone" : "Approve on your phone", step === 1 ? "Open MOI Wallet and scan this code." : "One tap signs you in: a signature, not a transaction.",
+        `<span class="pill wait"><span class="dot"></span>${step === 1 ? "Waiting for scan" : "Waiting for tap"}</span>`)}
+      <div class="body">
+        ${step === 1 ? `<div class="pair">${qr}
+          <ol class="steps-how">
+            <li><span class="num now">1</span><span><b>Open MOI Wallet</b> on your phone</span></li>
+            <li><span class="num">2</span><span><b>Scan</b> this code and approve the connection</span></li>
+            <li><span class="num">3</span><span><b>Tap once</b> to sign in</span></li>
+          </ol></div>`
+        : `<div class="phone-wait"><div class="ph">${ICON.phone}</div><div><b>Check your phone</b><span>MOI Wallet is asking you to sign in. Nothing is written on MOI.</span></div></div>
+           <div class="did" style="margin-top:10px">Connected as ${esc(w.did ?? "")}</div>`}
+      </div>
+      <div class="foot">${ICON.lock}Your key never leaves your phone. This chat continues by itself once you're done.</div></div>`;
+  };
+  draw();
+  const poll = async () => {
+    const s = await status({ wallet: true });
+    if (!s?.wallet) return;
+    const before = w.connected;
+    if (!s.wallet.connected) sawWaiting = true;
+    w = s.wallet;
+    const changed = JSON.stringify([w.connected, w.signing_in, Boolean(w.qr_svg)]);
+    if (changed !== draw.last) { draw.last = changed; draw(); }
+    if (w.connected) {
+      stopAll();
+      if (!before && sawWaiting) tellUnlessDelivered(async () => (await status({ wallet: true }))?.wallet?.delivered, "I've scanned the QR code and approved on my phone. My wallet is connected.");
+    }
+  };
+  if (data.status !== "connected") { poll(); every(poll, 1500); }
+};
+
+// --- permission draft: the user edits it here, then their phone signs it ---------------
+
+const renderGrantDraft = () => {
+  const v = data.view ?? {};
+  const o = v.options ?? { agents: [], products: [], sellers: [] };
+  const t = v.terms ?? {};
+  const units = [["min", 1], ["hours", 60], ["days", 1440]];
+  const unitOf = (m) => (m % 1440 === 0 ? 1440 : m % 60 === 0 ? 60 : 1);
+  const f = {
+    agent: t.agent ?? o.agents[0]?.name,
+    products: new Set(t.products ?? []),
+    sellers: new Set(t.sellers ?? []),
+    max_amount: t.max_amount ?? "",
+    max_total: t.max_total ?? "",
+    unit: unitOf(t.minutes ?? 15),
+    amount: (t.minutes ?? 15) / unitOf(t.minutes ?? 15),
+    context: t.context ?? "",
+  };
+  let serverError = "";
+  let sending = false;
+
+  /** The same rules the server applies; it checks again. */
+  const problems = () => {
+    const p = {};
+    const per = Number(f.max_amount), total = f.max_total === "" ? per : Number(f.max_total), minutes = Number(f.amount) * f.unit;
+    if (!f.agent) p.agent = "pick an agent";
+    if (!f.products.size) p.products = "pick at least one product";
+    if (!f.sellers.size) p.sellers = "pick at least one seller";
+    if (!Number.isInteger(per) || per <= 0) p.max_amount = "above zero, in whole rupees";
+    if (!Number.isInteger(total) || total <= 0) p.max_total = "above zero, in whole rupees";
+    else if (total < per) p.max_total = "can't be less than one order";
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) p.minutes = "between 1 minute and 7 days";
+    return p;
+  };
+
+  const chipList = (key, items) => `<div class="chips">${items.map((i) => `<button type="button" class="chip-opt" data-key="${key}" data-id="${esc(i.id)}" aria-pressed="${f[key].has(i.id)}">${esc(i.name)}</button>`).join("")}</div>`;
+  const field = (key, label, inner, p) => `<label class="field ${p[key] ? "bad" : ""}" data-k="${key}"><span>${label}</span>${inner}<div class="err">${esc(p[key] ?? "")}</div></label>`;
+  /** Typing updates the checks in place (a redraw would steal the focus, or the click on Send). */
+  const refresh = () => {
+    const p = problems();
+    root.querySelectorAll(".field[data-k]").forEach((el) => {
+      el.classList.toggle("bad", Boolean(p[el.dataset.k]));
+      el.querySelector(".err").textContent = p[el.dataset.k] ?? "";
+    });
+    const send = root.querySelector(".send");
+    if (send) send.disabled = Boolean(Object.keys(p).length) || sending;
+    const title = root.querySelector(".title");
+    if (title) title.textContent = `What ${f.agent ?? "the agent"} may do`;
+  };
+  const sync = (el) => {
+    const n = el.name;
+    f[n] = n === "unit" ? Number(el.value) : n === "max_amount" || n === "max_total" ? (el.value.trim() === "" ? "" : Number(el.value.replace(/[,\s₹]/g, ""))) : el.value;
+    serverError = "";
+  };
+
+  const draw = () => {
+    const p = problems();
+    const ok = !Object.keys(p).length;
+    root.innerHTML = `<div class="card">${header("moi", "Permission · review before you sign", `What ${esc(f.agent ?? "the agent")} may do`, "Change anything, then send it to your phone to approve.", `<span class="pill off">Not signed</span>`)}
+      <div class="body"><form class="form" id="draft" novalidate>
+        ${field("agent", "Agent", `<div class="input"><select name="agent">${o.agents.map((a) => `<option ${a.name === f.agent ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>`, p)}
+        ${field("products", "Products", chipList("products", o.products), p)}
+        ${field("sellers", "Sellers", chipList("sellers", o.sellers), p)}
+        <div class="row2">
+          ${field("max_amount", "Most per order", `<div class="input"><span class="unit">₹</span><input name="max_amount" inputmode="numeric" value="${esc(f.max_amount)}"></div>`, p)}
+          ${field("max_total", "Total budget", `<div class="input"><span class="unit">₹</span><input name="max_total" inputmode="numeric" value="${esc(f.max_total)}" placeholder="one order"></div>`, p)}
+        </div>
+        <div class="row2">
+          ${field("minutes", "For", `<div class="input"><input name="amount" inputmode="decimal" value="${esc(f.amount)}"><select name="unit">${units.map(([n, m]) => `<option value="${m}" ${m === f.unit ? "selected" : ""}>${n}</option>`).join("")}</select></div>`, p)}
+          ${field("context", "Label", `<div class="input"><input name="context" maxlength="120" value="${esc(f.context)}"></div>`, p)}
+        </div>
+        <div class="send-row"><button class="send" type="submit" ${ok && !sending ? "" : "disabled"}>${ICON.phone}${sending ? "Sending…" : "Send to my phone"}</button>
+          <span class="send-note">${serverError ? `<span style="color:var(--bad)">${esc(serverError)}</span>` : "Payment goes through Tessera. Nothing is signed until you approve on your phone."}</span></div>
+      </form></div>
+      <div class="foot">${ICON.key}Not a key or a password: a signed, scoped statement Orchard and Tessera check on MOI.</div></div>`;
+    const form = document.getElementById("draft");
+    form.querySelectorAll(".chip-opt").forEach((b) => b.addEventListener("click", () => {
+      const set = f[b.dataset.key];
+      set.has(b.dataset.id) ? set.delete(b.dataset.id) : set.add(b.dataset.id);
+      serverError = "";
+      draw();
+    }));
+    form.querySelectorAll("input, select").forEach((el) => {
+      el.addEventListener("input", () => { sync(el); refresh(); });
+      el.addEventListener("change", () => { sync(el); refresh(); });
+    });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      form.querySelectorAll("input, select").forEach(sync);
+      if (Object.keys(problems()).length || sending) return refresh();
+      sending = true;
+      draw();
+      try {
+        const per = Number(f.max_amount);
+        const r = await app.callServerTool({ name: "ui_send_grant", arguments: {
+          draft_id: data.draft_id, agent: f.agent, products: [...f.products], sellers: [...f.sellers],
+          max_amount: per, max_total: f.max_total === "" ? per : Number(f.max_total), minutes: Number(f.amount) * f.unit, context: f.context,
+        } });
+        const s = r.structuredContent ?? {};
+        if (s.error) { sending = false; serverError = s.error; return draw(); }
+        // From here it's the approval card: the same view Claude's send would show.
+        data = { kind: "approval", ...s.outcome, view: { action: s.action, terms: s.terms, signing: s.signing } };
+        stopAll();
+        renderApproval(true);
+      } catch {
+        sending = false;
+        serverError = "Couldn't reach the MOI Authority Layer. Try again.";
+        draw();
+      }
+    });
+  };
+  draw();
+};
+
+// --- approval (grant, revoke, agent, pay) --------------------------------------
+
+// Paying a merchant yourself: exactly what your phone signs.
+const payList = (p) => `
+  <dl class="terms">
+    <dt>Pay</dt><dd><span class="chip strong">${esc(p.amount)}</span><span class="muted small">to ${esc(p.pay_to)}</span></dd>
+    <dt>For</dt><dd>${esc(p.item)}<span class="mono small">${esc(short(p.order))}</span></dd>
+    <dt>Ordered by</dt><dd><span class="chip">${esc(p.agent)}</span><span class="muted small">under your permission <span class="mono">${esc(short(p.permission))}</span></span></dd>
+    <dt>Paid by</dt><dd><span class="chip">You</span><span class="muted small">signed with your own key, not the agent's</span></dd>
+  </dl>`;
+
+// Registering an agent as yours: what the agent registry on MOI records.
+const agentList = (g) => `
+  <dl class="terms">
+    <dt>Agent</dt><dd><span class="chip strong">${esc(g.name)}</span><span class="muted small">${g.type === "autonomous" ? "non-interactive: runs on its own as a Claude routine" : "interactive: works with you in chats"}</span></dd>
+    <dt>Identity</dt><dd><span class="mono">${esc(short(g.did))}</span></dd>
+    <dt>Owner</dt><dd><span class="chip">You</span><span class="mono small">${esc(short(g.owner))}</span></dd>
+    <dt>Its key</dt><dd><span class="muted small">Held by the agent wallet. It signs only as ${esc(g.name)}, never as you.</span></dd>
+    <dt>Can do</dt><dd><span class="muted small">Nothing until you give it a permission.</span></dd>
+  </dl>`;
+
+const renderApproval = (fromCard = false) => {
+  const v = data.view ?? {};
+  const action = v.action;
+  let a = { status: data.status, result: data.result, message: data.message };
+  let sawWaiting = a.status === "waiting";
+  let grant = null; // live state of the granted permission, once approved
+  const terms = v.terms ?? {};
+  const agent = nameOf(terms.agent);
+
+  const stateBlock = () => {
+    if (a.status === "waiting" && action === "pay") return `<div class="phone-wait"><div class="ph">${ICON.phone}</div><div><b>Approve on your phone</b><span>MOI Wallet asks you to sign a message: the amount, the payee and the order, in words. Nothing is paid until you tap, and then only Tessera can pay it, after its own check on MOI.</span></div></div>`;
+    if (a.status === "waiting") return `<div class="phone-wait"><div class="ph">${ICON.phone}</div><div><b>Approve on your phone</b><span>${v.phone?.callsite ? `MOI Wallet shows it as <b class="mono">${esc(v.phone.callsite)}</b> on the ${esc(v.phone.logic_name)} (<span class="mono">${esc(short(v.phone.logic))}</span>). The wallet shows its data encoded; this card shows exactly what it says.` : "MOI Wallet is showing this request."} Nothing is written until you tap.</span></div></div>`;
+    if (a.status === "rejected") return `<div class="state bad"><div class="check bad">${ICON.cross}</div><div><b>You declined on your phone</b><span>Nothing was written. The agent can ask; only your phone can say yes.</span></div></div>`;
+    if (a.status === "failed") return `<div class="state bad"><div class="check bad">${ICON.cross}</div><div><b>It didn't go through</b><span>${esc(a.message ?? "")}</span></div></div>`;
+    if (action === "revoke" && v.retiring) return `<div class="state bad"><div class="check bad">${ICON.check}</div><div><b>${esc(v.retiring)} is retired</b><span>Orchard and Tessera refuse it from its next request.</span></div></div>`;
+    if (action === "revoke") return `<div class="state bad"><div class="check bad">${ICON.check}</div><div><b>Revoked on MOI</b><span>Orchard and Tessera refuse it from the next request. No key to rotate, no one to call.</span></div></div>`;
+    if (action === "pay") return `<div class="state ok"><div class="check">${ICON.check}</div><div><b>Signed on your phone</b><span>Next, Tessera checks your signature on MOI and pays ${esc(v.payment?.pay_to ?? "the merchant")}.</span></div></div>`;
+    if (action === "agent") return `<div class="state ok"><div class="check">${ICON.check}</div><div><b>Registered as yours on MOI</b><span class="mono">${esc(a.result?.registry_id ?? "")} · agent registry</span></div></div>`;
+    return `<div class="state ok"><div class="check">${ICON.check}</div><div><b>Signed on your phone · recorded on MOI</b><span class="mono">${esc(short(a.result?.permission_id))}${a.result?.tx ? ` · tx ${esc(short(a.result.tx))}` : ""}</span></div></div>`;
+  };
+
+  const pill = () => {
+    if (a.status === "waiting") return `<span class="pill wait"><span class="dot"></span>Waiting for you</span>`;
+    if (a.status !== "approved") return `<span class="pill bad">${a.status === "rejected" ? "Declined" : "Failed"}</span>`;
+    if (action === "revoke") return `<span class="pill bad"><span class="dot"></span>Revoked</span>`;
+    if (action === "agent") return `<span class="pill ok"><span class="dot"></span>Yours</span>`;
+    if (action === "pay") return `<span class="pill ok"><span class="dot"></span>Signed</span>`;
+    if (grant?.status === "revoked") return `<span class="pill bad">Revoked</span>`;
+    if (grant?.status === "expired") return `<span class="pill off">Expired</span>`;
+    return `<span class="pill ok"><span class="dot"></span>Live</span>`;
+  };
+
+  const draw = () => {
+    let body;
+    if (action === "grant") {
+      const gone = grant?.status === "revoked" ? "REVOKED" : grant?.status === "expired" ? "EXPIRED" : "";
+      body = `<div class="stamp-wrap">${gone ? `<div class="stamp ${gone === "REVOKED" ? "bad" : "off"}">${gone}</div>` : ""}${termsList(terms)}</div>${stateBlock()}
+        ${rawBlock("raw", a.status === "approved" ? "View the grant on MOI" : "View what you're signing", async () => {
+          if (a.status === "approved" && a.result?.permission_id) {
+            try {
+              const r = await app.callServerTool({ name: "ui_grant", arguments: { permission_id: a.result.permission_id } });
+              const s = r.structuredContent;
+              return { title: `Grant on MOI · registry ${short(s.registry)}`, value: { ...s.grant, _tx: s.tx } };
+            } catch { /* fall through */ }
+          }
+          return { title: `${v.signing?.method ?? "createGrant"}(input), signed on your phone`, value: v.signing?.input ?? {} };
+        })}`;
+    } else if (action === "agent") {
+      body = `${agentList(v.agent ?? {})}${stateBlock()}${rawBlock("raw", "View what you're signing", async () => ({ title: `${v.signing?.method ?? "RegisterAgent"}, signed on your phone`, value: v.signing?.input ?? {} }))}`;
+    } else if (action === "pay") {
+      body = `${payList(v.payment ?? {})}${stateBlock()}`;
+    } else if (action === "revoke") {
+      const list = v.permissions ?? [];
+      body = `<div class="rows" style="margin-bottom:12px">${list.map((p) => `<div class="row ${a.status === "approved" ? "dim" : ""}"><div class="r-title">${esc(p.context)}</div><div class="r-right"><span class="pill ${a.status === "approved" ? "bad" : "ok"}">${a.status === "approved" ? "Revoked" : "Live"}</span></div><div class="r-sub">${esc((p.products ?? []).map((x) => PRODUCT[x] ?? x).join(", "))} · up to ${esc(p.max_per_order)} · <span class="mono">${esc(short(p.permission_id))}</span></div></div>`).join("")}</div>${stateBlock()}`;
+    } else {
+      body = stateBlock();
+    }
+    const retiring = action === "revoke" && v.retiring;
+    const title = action === "grant" ? `${esc(agent)} may shop for you` : retiring ? `Retire ${esc(v.retiring)}` : action === "revoke" ? `Stop ${esc(nameOf(v.permissions?.[0]?.to?.[0]))}, everywhere` : action === "agent" ? `${esc(v.agent?.name)} is yours` : action === "pay" ? `Pay ${esc(v.payment?.pay_to)} yourself` : "Register on MOI";
+    const sub = action === "grant" ? esc(terms.context ?? "") : retiring ? "Its permissions are revoked and the agent registry marks it deprecated. This is final." : action === "revoke" ? "One revocation on MOI. Every company sees it on its next check." : action === "agent" ? "The agent registry on MOI records you as its owner. Only you can change that." : action === "pay" ? `${esc(v.payment?.amount)} for ${esc(v.payment?.item)}. Your agent placed the order; you pay it.` : "A one-time record that lets you issue permissions.";
+    const eyebrow = action === "grant" ? "Permission · signed on your phone" : retiring ? "Retirement · signed on your phone" : action === "revoke" ? "Revocation · signed on your phone" : action === "agent" ? "New agent · signed on your phone" : action === "pay" ? "Payment · signed on your phone" : "MOI";
+    root.innerHTML = `<div class="card">${header("moi", eyebrow, title, sub, pill())}<div class="body">${body}</div>
+      <div class="foot">${ICON.key}${action === "grant" ? `Not a key or a password: a signed, scoped statement Orchard and Tessera check on MOI.` : `Signed with the key on your phone.`}</div></div>`;
+    const el = document.getElementById("timer");
+    if (el && action === "grant" && a.status === "approved" && grant?.status !== "revoked") countdown(el, grant?.expires_at ?? terms.expires_at, (terms.minutes ?? 0) * 60);
+  };
+
+  onExpired = () => { if (grant) { grant.status = "expired"; redraw(); } };
+  const redraw = () => { stopAll(); draw(); schedule(); };
+  const schedule = () => {
+    if (a.status === "waiting") every(pollApproval, 1500);
+    else if (action === "grant" && a.status === "approved" && grant?.status === "live") every(pollGrant, 6000);
+  };
+  const pollApproval = async () => {
+    const s = await status({ approval_id: data.approval_id });
+    const next = s?.approval;
+    if (!next || next.status === "waiting") return;
+    a = next;
+    if (action === "grant" && a.status === "approved") grant = { status: "live", expires_at: terms.expires_at };
+    redraw();
+    const what = fromCard && action === "grant" ? `the permission for ${terms.agent ?? "the agent"} I sent from the card` : "it";
+    if (sawWaiting) tellUnlessDelivered(async () => (await status({ approval_id: data.approval_id }))?.approval?.delivered, a.status === "approved" ? `I approved ${what} on my phone.` : a.status === "rejected" ? `I declined ${what} on my phone.` : `${cap(what)} failed on my phone.`);
+  };
+  const pollGrant = async () => {
+    const s = await status({ permission_ids: [a.result.permission_id] });
+    const g = s?.permissions?.[0];
+    if (g && g.status !== grant.status) { grant = g; redraw(); }
+  };
+  if (action === "grant" && a.status === "approved") grant = { status: "live", expires_at: terms.expires_at };
+  draw();
+  schedule();
+  if (action === "grant" && a.status === "approved") pollGrant();
+};
+
+// --- an order (Orchard) or a payment (Tessera) -----------------------------------------
+
+const renderDecision = (kind) => {
+  const v = data.view ?? {};
+  const ok = kind === "order" ? data.accepted : data.paid;
+  const steps = v.steps ?? [];
+  const shop = kind === "order";
+  const sdk = v.sdk ? esc(v.sdk).replace(/^(\w+)/, '<span class="k">$1</span>') : "";
+  root.innerHTML = `<div class="card">
+    ${header(shop ? "shop" : "pay", shop ? "Orchard · company A" : "Tessera · company B", shop ? "Checking the order with MOI" : "Checking the payment with MOI", shop ? "Before it accepts, Orchard asks MOI on its own." : "Tessera doesn't trust Orchard. It asks MOI again, now.")}
+    <div class="body">
+      <div class="item"><div><div class="name">${esc(shop ? v.item : `${v.item ?? ""} → ${PAYEE[v.payee] ?? v.payee ?? ""}`)}</div><div class="muted small">${v.paid_by === "user" ? `You pay this yourself · ordered by ${esc(nameOf(v.agent))}` : `${esc(nameOf(v.agent))} is acting under <span class="mono">${esc(short(v.permission_id))}</span>`}</div></div><div class="amt">${esc(v.amount_text ?? "")}</div></div>
+      <ul class="checks">${steps.map((s) => `<li class="${s.ok ? "pass" : "fail"}"><span class="ic">${s.ok ? "✓" : "✕"}</span><div><div class="lbl">${esc(s.label)}</div>${s.detail ? `<div class="det">${esc(s.detail)}</div>` : ""}</div></li>`).join("")}</ul>
+      <div class="verdict"><span class="badge ${ok ? "ok" : "bad"}">${ok ? (shop ? "ACCEPTED" : "CHARGED") : "REFUSED"}</span>${data.code ? `<span class="code">${esc(data.code)}</span>` : ""}${ok && !shop && v.receipt_id ? `<span class="code">receipt ${esc(short(v.receipt_id))}</span>` : ""}</div>
+      ${ok ? "" : `<div class="reason" style="display:none" id="reason">${esc(cap(data.reason))}</div>`}
+      ${sdk ? `<div class="sdk">▸ ${sdk}</div>` : ""}
+    </div>
+    <div class="foot">${ICON.shield}${shop ? "js-mal-sdk · resolveAuthority(order.ref, { requireActive: true })" : "No shared database with Orchard. Its own check, on MOI."}</div></div>`;
+  const items = root.querySelectorAll(".checks li");
+  items.forEach((li, i) => later(() => li.classList.add("show"), 220 * (i + 1)));
+  later(() => {
+    root.querySelector(".verdict").classList.add("show");
+    const r = document.getElementById("reason");
+    if (r) { r.style.display = ""; r.style.animation = "rise .3s both"; }
+  }, 220 * (items.length + 1));
+};
+
+// --- lists --------------------------------------------------------------------------
+
+const renderProducts = () => {
+  const list = data.listings ?? [];
+  root.innerHTML = `<div class="card">${header("shop", "Orchard", "On sale now", `${list.length} listings`)}
+    <div class="body"><div class="rows">${list.map((l) => `<div class="row ${l.seller === "quickdeals" ? "warn" : ""}"><div class="r-title">${esc(l.name)}</div><div class="r-right">${esc(l.price_text)}</div><div class="r-sub">${esc(l.seller_name ?? l.seller)} · ${esc(l.note)}</div></div>`).join("")}</div></div></div>`;
+};
+
+const renderPermissions = () => {
+  const list = data.permissions ?? [];
+  const pill = (s) => s === "live" ? `<span class="pill ok"><span class="dot"></span>Live</span>` : s === "revoked" ? `<span class="pill bad">Revoked</span>` : `<span class="pill off">Expired</span>`;
+  root.innerHTML = `<div class="card">${header("moi", "Your permissions · on MOI", list.length ? `${list.filter((p) => p.status === "live").length} live of ${list.length}` : "No permissions yet", "Each one is a signed record. Revoked and expired ones stop working everywhere.")}
+    <div class="body"><div class="rows">${list.map((p, i) => `<div class="row ${p.status === "live" ? "" : "dim"}" style="animation-delay:${i * 40}ms">
+      <div class="r-title">${esc(nameOf(p.to?.[0]))} · ${esc(p.context)}</div><div class="r-right">${pill(p.status)}</div>
+      <div class="r-sub">${esc((p.products ?? []).map((x) => PRODUCT[x] ?? x).join(", "))} · ${esc((p.sellers ?? []).map((x) => SELLER[x] ?? x).join(", "))} · up to ${esc(p.max_per_order)}${p.status === "live" ? ` · <span data-left="${esc(p.expires_at)}"></span>` : ""}</div>
+      <div style="grid-column:1/-1">${rawBlock(`raw${i}`, "View raw grant", async () => {
+        const r = await app.callServerTool({ name: "ui_grant", arguments: { permission_id: p.permission_id } });
+        return { title: `Grant on MOI · ${short(p.permission_id)}`, value: { ...r.structuredContent.grant, _tx: r.structuredContent.tx } };
+      })}</div></div>`).join("")}</div></div></div>`;
+  const tick = () => root.querySelectorAll("[data-left]").forEach((el) => {
+    const left = Math.max(0, Math.floor((new Date(el.dataset.left) - Date.now()) / 1000));
+    el.textContent = left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "ended";
+  });
+  tick();
+  every(tick, 1000);
+};
+
+const renderAgent = () => {
+  const auto = data.type === "autonomous";
+  root.innerHTML = `<div class="card">${header("agent", `New ${auto ? "non-interactive" : "interactive"} agent · its own identity on MOI`, esc(data.name), auto ? "Runs on its own as a Claude routine." : "Works with you in Claude chats.", `<span class="pill off">No permission yet</span>`)}
+    <div class="body"><div class="did">${esc(data.did)}</div>
+      <div class="sub" style="margin-top:10px">It can do nothing until you give it a permission.${auto ? " Connect its routine next, with the three connectors you already use: Mandate walks you through it (Non-interactive)." : ""}</div>
+    </div></div>`;
+};
+
+const render = () => {
+  const kind = data?.kind;
+  if (kind === "wallet") return renderWallet();
+  if (kind === "approval") return renderApproval();
+  if (kind === "grant_draft") return renderGrantDraft();
+  if (kind === "order" || kind === "payment") return renderDecision(kind);
+  if (kind === "products") return renderProducts();
+  if (kind === "permissions") return renderPermissions();
+  if (kind === "agent") return renderAgent();
+  root.innerHTML = `<div class="card"><div class="body" style="padding-top:14px">${esc(data?.summary ?? data?.message ?? "")}</div></div>`;
+};
+
+await app.connect();
+theme(app.getHostContext());
+</script>
+</body>
+</html>
