@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mandate · Your AI agents, on your terms</title>
+  <meta name="description" content="Give your AI agents scoped, revocable permissions you sign on your phone. Every company checks them on MOI.">
+  <meta name="theme-color" content="#fbf4ee">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <noscript><style>html.boot body { opacity: 1 !important; }</style></noscript>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+      </div>
+      <span class="brand-name">Mandate<small>by MOI</small></span>
+    </div>
+
+    <nav class="seg" role="tablist" aria-label="Flow">
+      <span class="seg-thumb" aria-hidden="true"></span>
+      <button role="tab" data-flow="1">Interactive</button>
+      <button role="tab" data-flow="2">Non-interactive</button>
+    </nav>
+
+    <div class="top-right">
+      <span class="live-ind off" title="Connecting…"><span class="live-dot"></span><span class="live-t">Connecting</span></span>
+      <button id="open-activity" class="icon-btn" title="Activity" aria-label="Activity">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span id="activity-n" class="badge-dot"></span>
+      </button>
+      <button id="signout" class="icon-btn" title="Sign out" aria-label="Sign out" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+      </button>
+      <button id="clear" class="icon-btn" title="Clear this view" aria-label="Clear this view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div>
+        <h1>Your agents</h1>
+        <p id="intro-sub">Your interactive agents shop with you in Claude or ChatGPT, within the permissions you approve on your phone.</p>
+        <nav class="agents-bar" id="agents-bar" aria-label="Agents"></nav>
+      </div>
+      <div class="intro-actions">
+        <button id="phone-pill" class="soft-btn phone-pill off" title="Your phone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></svg>
+          <span class="pp-t">Connect phone</span><span class="pp-dot"></span>
+        </button>
+        <!-- Another agent attacks with a copied permission, for Orchard to refuse -->
+        <div class="test-switch" id="test-switch">
+          <button id="attack" class="dark-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="test-menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3"/></svg>
+            <span class="dark-t">Simulate an attack</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="test-menu" id="test-menu" role="menu" aria-label="Tests">
+            <button class="test-item" role="menuitem" data-test="stolen">
+              <span class="ti-ic bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3"/></svg></span>
+              <span class="ti-t"><b>Stolen permission</b><small data-for="stolen">Another agent tries to buy with your agent's permission.</small></span>
+            </button>
+            <button class="test-item" role="menuitem" data-test="overspend">
+              <span class="ti-ic warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h10M7 9h10M11 19L7 9h2.5a4 4 0 0 0 0-8"/><path d="M17 15v6M14 18l3 3 3-3"/></svg></span>
+              <span class="ti-t"><b>Spend over the limit</b><small data-for="overspend">Another agent tries to spend more than your agent's permission allows.</small></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <!-- Refused vs accepted -->
+      <article class="card kpi">
+        <div class="c-head"><div><h2>Blocked</h2><p>Orders that broke your rules</p></div><span class="arrow">↗</span></div>
+        <div class="kpi-big" id="stat-bad">0</div>
+        <div class="hatch-pair">
+          <div><span class="hp-k">Went through</span><div class="hatch ok"><i id="bar-ok"></i><b class="hatch-v" id="v-ok">0</b></div></div>
+          <div><span class="hp-k">Blocked</span><div class="hatch bad"><i id="bar-bad"></i><b class="hatch-v" id="v-bad">0</b></div></div>
+        </div>
+        <div class="c-foot"><span>Orders agents tried</span><b id="stat-total">0</b></div>
+      </article>
+
+      <!-- MOI vs an API key -->
+      <article class="card kpi">
+        <div class="c-head"><div><h2>Exposure without MOI</h2><p>What a shared API key allows</p></div><span class="arrow">↗</span></div>
+        <div class="kpi-big"><span id="legacy-plus">+</span><span id="legacy-num">0</span></div>
+        <div class="hatch-pair">
+          <div><span class="hp-k">With MOI</span><div class="hatch ok"><i id="bar-moi"></i><b class="hatch-v" id="v-moi">0</b></div></div>
+          <div><span class="hp-k">With an API key</span><div class="hatch warn"><i id="bar-key"></i><b class="hatch-v" id="v-key">0</b></div></div>
+        </div>
+        <div class="c-foot"><span>Stopped by MOI</span><b id="stat-saved">₹0</b></div>
+      </article>
+
+      <!-- Non-interactive agents: the agent, its goal, its routine; prices are set in Orchard -->
+      <article class="card market-card" id="agent-card">
+        <div class="c-head">
+          <div><h2 id="ac-title">Non-interactive agent</h2><p id="ac-sub">Runs on its own as your Claude routine</p></div>
+          <div class="mk-tools">
+            <button id="routine-btn" class="mk-tool routine" title="Where this agent runs: its own Claude routine">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5z"/></svg><span>Connect routine</span><i class="rt-dot"></i>
+            </button>
+          </div>
+        </div>
+        <div id="agent-body" class="agent-body"></div>
+      </article>
+
+      <!-- Who signs, who acts, who checks -->
+      <article class="card map-card">
+        <div class="c-head"><div><h2>Authority path</h2><p>Your agent acts for you. Orchard and Tessera each verify it on MOI before they act.</p></div><div class="map-tools"><span class="legend-pill"><i></i>verifies on MOI</span><button class="replay-btn" id="replay" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span id="replay-t">Replay</span></button></div></div>
+        <div class="map" id="map">
+          <svg class="wires" id="wires"></svg>
+          <div class="node" data-node="you" style="--x:13%;--y:28%">
+            <div class="node-ic you"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/></svg></div>
+            <div class="node-name">You</div><div class="node-sub" data-sub="you">Your phone</div>
+          </div>
+          <div class="node top-label" data-node="moi" style="--x:58%;--y:33%">
+            <div class="node-name">MOI</div><div class="node-sub" data-sub="moi">Holds your rules</div>
+            <div class="node-ic moi"><span class="orbit"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+          </div>
+          <div class="node" data-node="agent" style="--x:13%;--y:72%">
+            <div class="node-ic agent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01"/></svg></div>
+            <div class="node-name" data-name="agent">Your agent</div><div class="node-sub" data-sub="agent">Your agent</div>
+          </div>
+          <div class="node" data-node="shop" style="--x:46%;--y:72%">
+            <div class="node-ic shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></div>
+            <div class="node-name">Orchard</div><div class="node-sub" data-sub="shop">Merchant</div>
+          </div>
+          <div class="node" data-node="pay" style="--x:82%;--y:72%">
+            <div class="node-ic pay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg></div>
+            <div class="node-name">Tessera</div><div class="node-sub" data-sub="pay">Payment gateway</div>
+          </div>
+          <div id="moment" class="moment" hidden></div>
+        </div>
+        <div id="think" class="think">
+          <div class="th-head"><span class="th-dot"></span><b id="th-state">Waiting for a price signal</b><span id="th-notice" class="th-notice"></span><span id="th-runs" class="th-runs"></span><a id="th-link" class="th-link" target="_blank" rel="noopener" hidden>Open in Claude ↗</a></div>
+          <div class="th-steps" id="th-steps"></div>
+        </div>
+      </article>
+
+      <!-- What you signed -->
+      <article class="card perm-card">
+        <div class="c-head">
+          <div><h2>Permissions</h2><p>Approved on your phone, kept on MOI</p></div>
+          <button class="more-btn" id="ended-btn" title="Earlier permissions" hidden></button>
+        </div>
+        <div id="cred" class="cred-slot"></div>
+      </article>
+
+      <!-- Every decision -->
+      <article class="card feed-card">
+        <div class="c-head">
+          <div><h2 id="feed-title">Agent activity</h2><p>Every order, and whether it went through</p></div>
+          <span class="tl-legend"><i class="shop"></i>Orchard<i class="pay"></i>Tessera</span>
+          <span class="score" id="score"><span class="sc bad"><b id="sc-bad">0</b> blocked</span><span class="sc warn">Without MOI <b id="sc-saved">₹0</b></span></span>
+        </div>
+        <div id="feed" class="feed"></div>
+      </article>
+    </section>
+  </main>
+
+  <!-- Your phone, while it asks you to approve -->
+  <div id="phone" class="phone" hidden aria-live="polite">
+    <div class="phone-body">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="ps-app"><span class="ps-logo"></span>MOI Wallet</div>
+        <div class="ps-kicker">Signature request</div>
+        <div class="ps-title" id="phone-title"></div>
+        <div class="ps-detail" id="phone-detail"></div>
+        <div class="ps-actions"><span class="ps-btn no">Reject</span><span class="ps-btn yes">Approve<span class="tap"></span></span></div>
+        <div class="ps-result" id="phone-result"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign in with your wallet: the account is the user -->
+  <div id="signin" class="signin" hidden>
+    <div class="signin-card">
+      <div class="logo big" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+      <h2>Sign in to Mandate</h2>
+      <p class="si-sub">Your wallet is your sign-in. No password, no account to create.</p>
+      <div id="si-body"></div>
+    </div>
+  </div>
+
+  <!-- Details: a decision, a grant, or the activity log -->
+  <div id="drawer-scrim" class="scrim" hidden></div>
+  <aside id="drawer" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div><div class="eyebrow" id="drawer-k"></div><h3 id="drawer-title"></h3></div>
+      <button class="icon-btn" id="drawer-close" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <div id="banner" class="banner" hidden></div>
+  <div id="toasts" class="toasts"></div>
+  <script src="/hero.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

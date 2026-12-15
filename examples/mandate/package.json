@@ -1,0 +1,49 @@
+{
+  "name": "mandate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The js-mal-sdk reference app: AI agents with scoped, revocable permissions signed on your phone. The MOI Authority Layer (MCP connector), Mandate (web app), and two independent services that verify on MOI: Orchard (merchant) and Tessera (payment gateway).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=.env scripts/dev.ts",
+    "start": "pm2 start ecosystem.config.cjs",
+    "stop": "pm2 delete ecosystem.config.cjs",
+    "restart": "pm2 restart ecosystem.config.cjs",
+    "logs": "pm2 logs",
+    "status": "pm2 status",
+    "mal": "node --import tsx --env-file-if-exists=.env mal/main.ts",
+    "mandate": "node --import tsx --env-file-if-exists=.env mandate/main.ts",
+    "orchard": "node --import tsx --env-file-if-exists=.env orchard/main.ts",
+    "tessera": "node --import tsx --env-file-if-exists=.env tessera/main.ts",
+    "gateway": "node --import tsx --env-file-if-exists=.env gateway/main.ts",
+    "routine": "node --import tsx --env-file-if-exists=.env mandate/routine/runner.ts",
+    "setup": "tsx --env-file-if-exists=.env scripts/setup.ts",
+    "check": "tsx --env-file-if-exists=.env scripts/check.ts",
+    "share": "tsx --env-file-if-exists=.env scripts/share.ts",
+    "e2e": "tsx --env-file-if-exists=.env scripts/e2e.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.310",
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@walletconnect/sign-client": "^2.26.0",
+    "express": "^5.3.0",
+    "js-mal-sdk": "file:../..",
+    "js-moi-sdk": "0.9.0-rc3",
+    "pm2": "^6.0.14",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.23.15",
+    "unstorage": "^2.0.0-beta.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.5",
+    "@types/qrcode": "^1.5.6",
+    "typescript": "^7.0.2"
+  }
+}

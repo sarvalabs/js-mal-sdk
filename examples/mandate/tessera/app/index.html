@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tessera Dashboard</title>
+  <meta name="description" content="Tessera Dashboard: every payment AI agents make, verified on MOI before money moves.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%233a26d6'/%3E%3Crect x='8' y='8' width='7' height='7' rx='2' fill='%2338e2ee'/%3E%3Crect x='17' y='8' width='7' height='7' rx='2' fill='%23fff'/%3E%3Crect x='8' y='17' width='7' height='7' rx='2' fill='%23fff'/%3E%3Crect x='17' y='17' width='7' height='7' rx='2' fill='%23fff' opacity='.55'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="Tessera home">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span>Tessera</span>
+      <span class="brand-product">Dashboard</span>
+    </a>
+    <nav class="links" aria-label="Tessera">
+      <a href="/" data-page="overview">Overview</a>
+      <a href="/payments" data-page="payments">Payments <span class="count" id="count"></span></a>
+    </nav>
+    <div class="nav-right"><span class="live off" id="live" title="Connecting…"><i></i>Live</span><a class="api-link" href="/api/v1/docs" target="_blank" rel="noopener">API docs ↗</a><span class="account" id="account"></span></div>
+  </header>
+  <main id="page"><div class="empty loading" aria-live="polite">Loading…</div></main>
+  <aside class="panel" id="panel" aria-hidden="true">
+    <div class="panel-head"><div><div class="panel-k" id="panel-k"></div><h3 id="panel-title"></h3></div><button class="icon" id="panel-close" aria-label="Close">✕</button></div>
+    <div class="panel-body" id="panel-body"></div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <script src="/assets/login.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
