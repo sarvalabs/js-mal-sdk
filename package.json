@@ -1,6 +1,6 @@
 {
   "name": "js-mal-sdk",
-  "version": "0.1.0-rc2",
+  "version": "0.1.0-rc3",
   "description": "Grant, delegate, revoke and verify scoped authority for agents on MOI.",
   "keywords": [
     "moi",

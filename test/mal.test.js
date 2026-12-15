@@ -149,6 +149,77 @@ describe("authorize", () => {
     });
 });
 
+describe("ref constraints", () => {
+    const POLICY = "policy:spend/v3";
+    const withPolicy = (max = 1500) => [
+        { ...buy(max)[0], constraints: { ...buy(max)[0].constraints, policy: { kind: "ref", value: POLICY } } },
+    ];
+    const authorize = async (refs, values) => {
+        const { grantId } = await grant({ scope: withPolicy() });
+        return alice.authorize(request(grantId, values && { values }), { requireAgent: false, refs });
+    };
+
+    it("refuses a ref with no resolver", async () => {
+        const result = await authorize(undefined);
+        assert.equal(result.code, ErrorCode.OUT_OF_SCOPE);
+        assert.deepEqual(result.breaches, [{ constraint: "policy", reason: "policy has no resolver" }]);
+    });
+
+    it("lets the resolver decide, given the reference, the request and the authority", async () => {
+        const checks = [];
+        const allowed = await authorize({ policy: (check) => checks.push(check) > 0 });
+        assert.equal(allowed.ok, true);
+        assert.equal(checks.length, 1);
+        assert.equal(checks[0].constraint, "policy");
+        assert.equal(checks[0].value, POLICY);
+        assert.equal(checks[0].request.action, "buy");
+        assert.deepEqual(checks[0].authority, allowed.authority);
+
+        const refused = await authorize({ policy: async () => false });
+        assert.equal(refused.code, ErrorCode.OUT_OF_SCOPE);
+        assert.deepEqual(
+            refused.breaches.map((b) => b.constraint),
+            ["policy"],
+        );
+    });
+
+    it("allows only on true", async () => {
+        assert.equal((await authorize({ policy: () => "yes" })).code, ErrorCode.OUT_OF_SCOPE);
+    });
+
+    it("runs no resolver for a request already refused", async () => {
+        let calls = 0;
+        const result = await authorize({ policy: () => ++calls > 0 }, { max_total: 1501 });
+        assert.deepEqual(
+            result.breaches.map((b) => b.constraint),
+            ["max_total"],
+        );
+        assert.equal(calls, 0);
+    });
+
+    it("throws when a resolver throws, never allowing", async () => {
+        await assert.rejects(
+            authorize({
+                policy: () => {
+                    throw new Error("policy store is down");
+                },
+            }),
+            /policy store is down/,
+        );
+    });
+
+    it("is stored as written and kept exactly down a delegation", async () => {
+        const { grantId } = await grant({ scope: withPolicy() });
+        assert.deepEqual((await alice.grants.get(grantId)).scope, withPolicy());
+        const input = { parentId: grantId, delegateeDid: didOf(other), scope: withPolicy(300), expiresAt: t.now() + 3600 };
+        await bot.delegations.create(input);
+        const changed = [
+            { ...input.scope[0], constraints: { ...input.scope[0].constraints, policy: { kind: "ref", value: "policy:any" } } },
+        ];
+        await assert.rejects(bot.delegations.create({ ...input, scope: changed }), code(ErrorCode.SCOPE_ESCALATION));
+    });
+});
+
 describe("delegations", () => {
     const sub = (t) => t.newAccount();
 

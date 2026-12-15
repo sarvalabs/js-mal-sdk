@@ -41,8 +41,8 @@ export interface DelegationBody {
 
 // --- Wire types, as the contract declares them -----------------------------------
 
-const KIND_CODES = { string: 1, number: 2, boolean: 3, strings: 4, numbers: 5 } as const;
-const KIND_NAMES = ["", "string", "number", "boolean", "strings", "numbers"] as const;
+const KIND_CODES = { string: 1, number: 2, boolean: 3, strings: 4, numbers: 5, ref: 6 } as const;
+const KIND_NAMES = ["", "string", "number", "boolean", "strings", "numbers", "ref"] as const;
 
 /** One value or a list: strings go in `strings`, numbers in `numbers`, a single value as one item. */
 interface WireConstraint {
@@ -63,6 +63,7 @@ const toWireConstraint = (key: string, value: ConstraintValue): WireConstraint =
     const wire: WireConstraint = { key, kind: KIND_CODES[value.kind], strings: [], numbers: [], flag: false };
     switch (value.kind) {
         case "string":
+        case "ref":
             wire.strings = [value.value];
             break;
         case "number":
@@ -184,13 +185,14 @@ const constraintOf = (raw: Record<string, unknown>, field: string): ConstraintVa
     const kind = KIND_NAMES[u64(raw.kind, `${field}.kind`)] || malformed(`${field} has an unknown kind`);
     const strings = list(raw.strings, field).map((item) => text(item, field));
     const numbers = list(raw.numbers, field).map((item) => u64(item, field));
-    const usesStrings = kind === "string" || kind === "strings";
+    const usesStrings = kind === "string" || kind === "strings" || kind === "ref";
     const usesNumbers = kind === "number" || kind === "numbers";
     const stray = (!usesStrings && strings.length > 0) || (!usesNumbers && numbers.length > 0) || (kind !== "boolean" && raw.flag === true);
     if (stray) malformed(`${field} holds a value outside its kind`);
     const single = <T>(values: T[]): T => (values.length === 1 ? values[0] : malformed(`${field} must hold exactly one value`));
     switch (kind) {
         case "string":
+        case "ref":
             return { kind, value: single(strings) };
         case "number":
             return { kind, value: single(numbers) };

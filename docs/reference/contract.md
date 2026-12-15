@@ -34,7 +34,7 @@ class ScopeEntry: resource String, actions []String, constraints []Constraint
 class Constraint: key String, kind U64, strings []String, numbers []U64, flag Bool
 ```
 
-- `kind` is 1 `string`, 2 `number`, 3 `boolean`, 4 `strings`, 5 `numbers`. A single string or number is stored as a one-item list. The SDK treats a value outside its kind as malformed.
+- `kind` is 1 `string`, 2 `number`, 3 `boolean`, 4 `strings`, 5 `numbers`, 6 `ref` (stored as a string). A single string or number is stored as a one-item list. The SDK treats a value outside its kind as malformed.
 - Grantees and the delegatee are stored as accounts; their DID is `did:moi:<account>`.
 - `parent_id` is empty at depth 1, where the parent is the grant. The SDK reads it back as the grant id.
 - The issuer isn't stored, because the id names it. Times are epoch seconds.

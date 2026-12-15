@@ -1,6 +1,6 @@
 # Verification
 
-Verified against js-mal-sdk 0.1.0-rc2, in `src/mal.ts`, `src/core/authorize.ts`, `src/core/resolve.ts`.
+Verified against js-mal-sdk 0.1.0-rc3, in `src/mal.ts`, `src/core/authorize.ts`, `src/core/resolve.ts`.
 
 ## The service, step by step
 
@@ -21,7 +21,11 @@ Verified against js-mal-sdk 0.1.0-rc2, in `src/mal.ts`, `src/core/authorize.ts`,
    ```
 
    Put a nonce or timestamp in the body and reject repeats, so a signed request can't be replayed.
-3. **Authorize** with a hard-coded `context` and `values` taken from the operation itself.
+3. **Authorize** with a hard-coded `context` and `values` taken from the operation itself, and a resolver for each `ref` the service accepts:
+
+   ```ts
+   await verifier.authorize(request, { refs: { policy: ({ value, request }) => policies.allows(value, request) } });
+   ```
 4. **Fail closed:** a thrown error means the check couldn't run; refuse (e.g. 503).
 5. **Don't cache decisions** longer than you'd accept acting on a revoked grant. Each check reads revocations from MOI.
 
@@ -35,7 +39,8 @@ The first failure is the result:
 | 2 | It is for this `context` | `CONTEXT_MISMATCH` |
 | 3 | `agentDid` holds it | `NOT_HOLDER` |
 | 4 | The agent is registered, its wallet is `agentDid`, and it is `ACTIVE` | `AGENT_NOT_REGISTERED`, `AGENT_NOT_ACTIVE` |
-| 5 | The action is granted and `values` satisfy every constraint | `OUT_OF_SCOPE` |
+| 5 | The action is granted, `values` satisfy every constraint, and each `ref` has a resolver | `OUT_OF_SCOPE` |
+| 6 | Each `ref`'s resolver returns `true` (resolvers run only if 1 to 5 pass; a throw propagates) | `OUT_OF_SCOPE` |
 
 Step 4 runs when `requireAgent` is `true` (default) or an `agentId` is given.
 

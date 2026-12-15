@@ -61,6 +61,16 @@ await createPayment(payment, { accountableTo: result.authority.grantorDid });
 
 To accept callers that aren't registered agents, such as the holder of a delegation, pass `{ requireAgent: false }`.
 
+If you accept a `ref` constraint, pass a resolver for its key. MAL hands it the reference and the request; you look up what it points to and decide:
+
+```ts
+const result = await verifier.authorize(request, {
+    refs: { policy: ({ value, request }) => policies.allows(value, request) },
+});
+```
+
+A `ref` with no resolver is refused, so a forgotten one never allows.
+
 ## 4. Explain a refusal
 
 `breaches` lists every constraint a request breaks, in key order. Report the one that matters most to your users first:

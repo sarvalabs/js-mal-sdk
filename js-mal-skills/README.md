@@ -2,7 +2,7 @@
 
 An [agent skill](https://docs.openclaw.ai/tools/creating-skills) that teaches coding agents the verified API of [js-mal-sdk](../README.md), and the rules that are easy to get wrong: authenticating before `authorize`, taking values from the operation, narrowing delegations, epoch-second times, and who pays storage.
 
-**Verified against js-mal-sdk 0.1.0-rc2.**
+**Verified against js-mal-sdk 0.1.0-rc3.**
 
 ## Layout
 

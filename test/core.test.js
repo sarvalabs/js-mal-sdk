@@ -52,6 +52,7 @@ describe("scope", () => {
                 gift: { kind: "boolean", value: false },
                 stores: { kind: "strings", value: ["blr-1"] },
                 skus: { kind: "numbers", value: [1, 2] },
+                policy: { kind: "ref", value: "policy:spend/v3" },
             }),
         );
     });
@@ -69,6 +70,9 @@ describe("scope", () => {
         assert.equal(findEscalation(buy({ max_total: { kind: "number", value: 3000 } }), 10, parent, 10)?.path, "scope[0]");
         assert.equal(findEscalation(buy(), 10, parent, 10)?.path, "scope[0]", "dropping a constraint widens");
         assert.equal(findEscalation(parent, 11, parent, 10)?.path, "expiresAt");
+        const policy = (value) => buy({ policy: { kind: "ref", value } });
+        assert.equal(findEscalation(policy("p:v3"), 10, policy("p:v3"), 10), null);
+        assert.match(findEscalation(policy("p:any"), 10, policy("p:v3"), 10).reason, /wider/, "a ref is kept exactly");
         assert.match(
             findEscalation([{ resource: "other", actions: ["buy"], constraints: {} }], 10, parent, 10).reason,
             /not in the parent/,
@@ -148,6 +152,18 @@ describe("records and storage, against the contract", () => {
             assert.ok(predicted >= write.storedBytes, write.name);
             if (write.first) assert.equal(predicted, write.storedBytes);
         }
+    });
+
+    it("round-trips a ref constraint", () => {
+        const body = {
+            context: "orchard.example",
+            grantees: [didOf(ALICE)],
+            scope: buy({ policy: { kind: "ref", value: "policy:spend/v3" } }),
+            maxDelegationDepth: 0,
+            createdAt: NOW,
+            expiresAt: NOW + 60,
+        };
+        assert.deepEqual(decodeGrantBody(encodeGrantBody(body)), body);
     });
 
     it("refuses a malformed record", () => {

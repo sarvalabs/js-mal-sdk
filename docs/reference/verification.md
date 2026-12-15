@@ -30,6 +30,7 @@ mal.authorize(request: AuthorizeRequest, options?: AuthorizeOptions): Promise<Au
 | `request.action` | `string` | e.g. `create` |
 | `request.values` | `Record<string, unknown>` | A value for each constraint, taken from the operation itself. For a list constraint, one value or an array |
 | `options.requireAgent` | `boolean` | Require a registered, active agent whose wallet is the caller. Default `true` |
+| `options.refs` | `Record<string, (check: RefCheck) => boolean \| Promise<boolean>>` | A resolver for each `ref` constraint key, given a [`RefCheck`](types.md#refcheck). Only `true` allows. A `ref` with no resolver refuses the request |
 
 **Returns** `{ ok: true, authority, agent }`, or `{ ok: false, code, reason, breaches? }`.
 
@@ -50,9 +51,12 @@ Checks run in this order, and the first failure is the result:
 | 2 | It is for your service | `CONTEXT_MISMATCH` |
 | 3 | The caller holds it | `NOT_HOLDER` |
 | 4 | The agent is registered, is the caller, and is active | `AGENT_NOT_REGISTERED`, `AGENT_NOT_ACTIVE` |
-| 5 | The action is granted, and `values` satisfy every constraint | `OUT_OF_SCOPE` |
+| 5 | The action is granted, `values` satisfy every constraint, and each `ref` has a resolver | `OUT_OF_SCOPE` |
+| 6 | Each `ref`'s resolver returns `true` | `OUT_OF_SCOPE` |
 
-**Errors** `NETWORK_ERROR` when the check can't run.
+Resolvers run only for a request that passes every other check.
+
+**Errors** `NETWORK_ERROR` when the check can't run. A resolver that throws makes `authorize` throw its error.
 
 **Example**
 
@@ -111,6 +115,24 @@ await verifier.authorize(
 
 ```json
 { "ok": true, "authority": { "chain": ["del_4f2a…31c0_1", "grt_9f3c…a1e4_1"], "…": "…" }, "agent": null }
+```
+
+A grant whose scope holds `policy: { kind: "ref", value: "spend-policy/v3" }`, checked by your own policy store:
+
+```ts
+const refs = { policy: ({ value, request }) => policies.allows(value, request) };
+const result = await verifier.authorize(request, { refs });
+```
+
+Without a resolver for `policy`, the request is refused:
+
+```json
+{
+  "ok": false,
+  "code": "OUT_OF_SCOPE",
+  "reason": "policy has no resolver",
+  "breaches": [{ "constraint": "policy", "reason": "policy has no resolver" }]
+}
 ```
 
 ## `resolve`
