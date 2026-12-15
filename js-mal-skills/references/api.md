@@ -1,6 +1,6 @@
 # API
 
-Verified against js-mal-sdk 0.1.0-rc2, in `src/mal.ts`, `src/resources/*.ts`, `src/types.ts`.
+Verified against js-mal-sdk 0.1.0-rc3, in `src/mal.ts`, `src/resources/*.ts`, `src/types.ts`.
 
 Every write on grants and delegations takes `overrides?: WriteOverrides` last and has an `.estimate(sameArgs)` returning `Estimate`. Agent writes take `overrides?: AgentWriteOverrides` and have no estimate.
 
@@ -58,12 +58,14 @@ mal.delegations.revoke(delegationId: string): Promise<{ hash: string; fuelUsed: 
 ## Verification
 
 ```ts
-mal.authorize(request: AuthorizeRequest, options?: { requireAgent?: boolean }): Promise<AuthorizeResult>
+mal.authorize(request: AuthorizeRequest, options?: { requireAgent?: boolean; refs?: Record<string, RefResolver> }): Promise<AuthorizeResult>
 mal.resolve(ref: string): Promise<ResolvedAuthority>     // throws the resolving codes
 mal.isAuthentic(id: string): Promise<boolean>
 ```
 
 `AuthorizeRequest`: `ref`, `agentDid`, `agentId?`, `context`, `resource`, `action`, `values?`.
+
+`RefResolver`: `(check: { constraint, value, request, authority }) => boolean | Promise<boolean>`; only `true` allows.
 `AuthorizeResult`: `{ ok: true, authority: ResolvedAuthority, agent: AgentProfile | null }` or `{ ok: false, code, reason, breaches? }`.
 
 ## Events

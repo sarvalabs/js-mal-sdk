@@ -36,10 +36,22 @@ type ConstraintValue =
     | { kind: "string"; value: string }
     | { kind: "boolean"; value: boolean }
     | { kind: "strings"; value: string[] }
-    | { kind: "numbers"; value: number[] };
+    | { kind: "numbers"; value: number[] }
+    | { kind: "ref"; value: string };
 ```
 
 What each kind allows is in [Concepts](../concepts.md#scope).
+
+## `RefCheck`
+
+What a `ref` resolver is given. See [`authorize`](verification.md#authorize).
+
+| Field | Type | Description |
+|---|---|---|
+| `constraint` | `string` | The constraint's key |
+| `value` | `string` | The reference, exactly as the authority holds it |
+| `request` | `AuthorizeRequest` | The request being decided |
+| `authority` | [`ResolvedAuthority`](#resolvedauthority) | The proven chain |
 
 ## `AuthorityManifest`
 

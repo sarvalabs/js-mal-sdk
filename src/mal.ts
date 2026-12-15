@@ -148,8 +148,9 @@ export class Mal {
     /**
      * Decides whether a caller may do something. `request.agentDid` must
      * already be proven by the service's transport, and `request.values` must
-     * come from the operation itself. A refusal is a result; network errors
-     * throw, and are never an allow.
+     * come from the operation itself. Each `ref` constraint needs a resolver in
+     * `options.refs`. A refusal is a result; network errors, and a resolver
+     * that throws, throw, and are never an allow.
      */
     async authorize(request: AuthorizeRequest, options: AuthorizeOptions = {}): Promise<AuthorizeResult> {
         let agentId: AgentId | undefined;
@@ -166,7 +167,7 @@ export class Mal {
             if (isVerdict(error)) return { ok: false, code: error.code, reason: error.message };
             throw error;
         }
-        return decide(request, authority, agent, options.requireAgent ?? true);
+        return decide(request, authority, agent, options.requireAgent ?? true, options.refs);
     }
 
     /**

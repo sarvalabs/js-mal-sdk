@@ -6,7 +6,7 @@ import { LIMITS } from "../limits.js";
 import type { AuthorityManifest, Breach, ConstraintValue, ScopeEntry } from "../types.js";
 
 const encoder = new TextEncoder();
-const KINDS: ReadonlySet<string> = new Set(["string", "number", "boolean", "strings", "numbers"]);
+const KINDS: ReadonlySet<string> = new Set(["string", "number", "boolean", "strings", "numbers", "ref"]);
 
 export const byteLength = (text: string): number => encoder.encode(text).length;
 
@@ -28,6 +28,7 @@ const checkConstraint = (value: ConstraintValue, path: string): void => {
     if (typeof value !== "object" || value === null || !KINDS.has(value.kind)) throw invalidShape(path, "has an unknown kind");
     switch (value.kind) {
         case "string":
+        case "ref":
             checkString(value.value, `${path}.value`);
             return;
         case "number":
@@ -58,6 +59,7 @@ const scopeBytes = (scope: readonly ScopeEntry[]): number => {
             total += byteLength(key);
             switch (constraint.kind) {
                 case "string":
+                case "ref":
                     total += byteLength(constraint.value);
                     break;
                 case "strings":
@@ -105,7 +107,7 @@ export const validateScope = (scope: readonly ScopeEntry[], path = "scope"): voi
 
 // --- Narrowing ---------------------------------------------------------------------
 
-/** Numbers are ceilings, lists narrow to subsets, and the rest stay equal. */
+/** Numbers are ceilings, lists narrow to subsets, and the rest (a `ref` included) stay equal. */
 const constraintWithin = (child: ConstraintValue, parent: ConstraintValue): boolean => {
     if (child.kind !== parent.kind) return false;
     switch (child.kind) {
@@ -166,8 +168,12 @@ const describe = (value: unknown): string => (typeof value === "string" ? JSON.s
 const isAmount = (value: unknown): value is number | bigint =>
     (typeof value === "number" && Number.isFinite(value)) || typeof value === "bigint";
 
-/** Why `value` breaks `constraint`, or null when it satisfies it. */
-const breach = (key: string, constraint: ConstraintValue, value: unknown): string | null => {
+/**
+ * Why `value` breaks `constraint`, or null when it satisfies it. A `ref` takes
+ * no value: it passes here when it has a resolver, which decides it later.
+ */
+const breach = (key: string, constraint: ConstraintValue, value: unknown, resolvable: boolean): string | null => {
+    if (constraint.kind === "ref") return resolvable ? null : `${key} has no resolver`;
     if (value === undefined) return `${key} is missing`;
     switch (constraint.kind) {
         case "number":
@@ -186,32 +192,53 @@ const breach = (key: string, constraint: ConstraintValue, value: unknown): strin
     }
 };
 
+const entryFor = (scope: readonly ScopeEntry[], resource: string, action: string): ScopeEntry | undefined =>
+    scope.find((candidate) => candidate.resource === resource && candidate.actions.includes(action));
+
+/** Breaches as one refusal, or null when there are none. */
+export const asRefusal = (breaches: readonly Breach[]): { readonly reason: string; readonly breaches: readonly Breach[] } | null =>
+    breaches.length ? { reason: breaches.map((b) => b.reason).join("; "), breaches } : null;
+
 /**
  * Why a request falls outside `scope`, or null when it is inside: the entry
  * for its resource and action must exist, and every one of that entry's
- * constraints needs a value that satisfies it. Values with no constraint are
- * ignored. Reports every constraint broken, in key order (as MOI stores them),
- * so a service can explain the refusal in the terms that matter to it.
+ * constraints needs a value that satisfies it, or for a `ref`, a resolver in
+ * `resolvable`. Values with no constraint are ignored. Reports every
+ * constraint broken, in key order (as MOI stores them), so a service can
+ * explain the refusal in the terms that matter to it.
  */
 export const findBreaches = (
     scope: readonly ScopeEntry[],
     resource: string,
     action: string,
     values: Readonly<Record<string, unknown>> = {},
+    resolvable: (key: string) => boolean = () => false,
 ): { readonly reason: string; readonly breaches: readonly Breach[] } | null => {
-    const entry = scope.find((candidate) => candidate.resource === resource && candidate.actions.includes(action));
+    const entry = entryFor(scope, resource, action);
     if (!entry) return { reason: `${action} on ${resource} is not granted`, breaches: [] };
     const breaches = Object.keys(entry.constraints)
         .sort()
         .flatMap((constraint) => {
-            const reason = breach(
-                constraint,
-                entry.constraints[constraint],
-                Object.hasOwn(values, constraint) ? values[constraint] : undefined,
-            );
+            const value = Object.hasOwn(values, constraint) ? values[constraint] : undefined;
+            const reason = breach(constraint, entry.constraints[constraint], value, resolvable(constraint));
             return reason ? [{ constraint, reason }] : [];
         });
-    return breaches.length ? { reason: breaches.map((b) => b.reason).join("; "), breaches } : null;
+    return asRefusal(breaches);
+};
+
+/** The `ref` constraints of the entry a request falls in, in key order. */
+export const refsFor = (
+    scope: readonly ScopeEntry[],
+    resource: string,
+    action: string,
+): readonly { readonly constraint: string; readonly value: string }[] => {
+    const constraints = entryFor(scope, resource, action)?.constraints ?? {};
+    return Object.keys(constraints)
+        .sort()
+        .flatMap((constraint) => {
+            const value = constraints[constraint];
+            return value.kind === "ref" ? [{ constraint, value: value.value }] : [];
+        });
 };
 
 // --- Manifest ----------------------------------------------------------------------

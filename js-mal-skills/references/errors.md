@@ -1,6 +1,6 @@
 # Errors
 
-Verified against js-mal-sdk 0.1.0-rc2, in `src/errors.ts`.
+Verified against js-mal-sdk 0.1.0-rc3, in `src/errors.ts`.
 
 Every failure is a `MalError` with `code` (an `ErrorCode`), `message`, and `details` (e.g. `path` for a bad field, `hash` for a sent interaction). `authorize` returns its refusals as `{ ok: false, code, reason }` instead of throwing.
 

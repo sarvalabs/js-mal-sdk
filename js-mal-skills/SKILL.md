@@ -79,6 +79,7 @@ if (!result.ok) return reply(403, { code: result.code, reason: result.reason });
 - **`authorize` does not authenticate.** It checks that `agentDid` holds the authority, never that the caller is `agentDid`. Verify the caller's signature first (`references/verification.md`).
 - **`authorize` returns refusals; it throws only when it cannot decide** (e.g. `NETWORK_ERROR`). Treat a throw as a refusal, never an allow.
 - **Take `values` from the operation, not from the agent's claims.** Every constraint in the matched entry needs a value; a missing one is `OUT_OF_SCOPE`. A `number` is a ceiling per request, not a running total.
+- **A `ref` needs a resolver.** `authorize` refuses a `ref` constraint unless `options.refs` has a resolver for its key, and allows only when it returns `true`. A delegation keeps a `ref` exactly.
 - **`requireAgent` defaults to `true`:** `agentId` must be registered, `ACTIVE`, and its wallet must be `agentDid`. A delegatee that isn't a registered agent needs `{ requireAgent: false }`.
 - **Times are epoch seconds** (not ms, not ns). `expiresAt` must be in the future; anything within `clockSkewSeconds` (default 30) of expiry counts as expired.
 - **Records never change.** No extend, no edit: issue a new grant, then revoke the old. Only the issuer revokes; revocation is final and ends everything below it.
@@ -93,4 +94,4 @@ if (!result.ok) return reply(403, { code: result.code, reason: result.reason });
 
 ## Verifying against the source
 
-Verified against js-mal-sdk 0.1.0-rc2. The authority is the source under `src/`. When a claim matters, grep the symbol in `src/`: public exports are in `src/index.ts`, types in `src/types.ts`, error codes in `src/errors.ts`, limits in `src/limits.ts`.
+Verified against js-mal-sdk 0.1.0-rc3. The authority is the source under `src/`. When a claim matters, grep the symbol in `src/`: public exports are in `src/index.ts`, types in `src/types.ts`, error codes in `src/errors.ts`, limits in `src/limits.ts`.

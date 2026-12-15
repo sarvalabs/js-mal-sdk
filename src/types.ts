@@ -23,7 +23,8 @@ export type ConstraintValue =
     | { readonly kind: "number"; readonly value: number } // a ceiling per request
     | { readonly kind: "boolean"; readonly value: boolean } // must match exactly
     | { readonly kind: "strings"; readonly value: readonly string[] } // allow-list
-    | { readonly kind: "numbers"; readonly value: readonly number[] }; // allow-list
+    | { readonly kind: "numbers"; readonly value: readonly number[] } // allow-list
+    | { readonly kind: "ref"; readonly value: string }; // opaque: the service's resolver decides
 
 export type ConstraintKind = ConstraintValue["kind"];
 
@@ -183,9 +184,27 @@ export interface AuthorizeRequest {
     readonly agentId?: string;
 }
 
+/** What a `ref` resolver decides on. */
+export interface RefCheck {
+    /** The constraint's key. */
+    readonly constraint: string;
+    /** The reference, exactly as the authority holds it. */
+    readonly value: string;
+    readonly request: AuthorizeRequest;
+    readonly authority: ResolvedAuthority;
+}
+
+/**
+ * Resolves what a `ref` constraint points to and decides whether the request
+ * satisfies it. Only `true` allows; a throw makes `authorize` throw.
+ */
+export type RefResolver = (check: RefCheck) => boolean | Promise<boolean>;
+
 export interface AuthorizeOptions {
     /** Require a registered, active agent. Default `true`; set `false` to accept plain DIDs. */
     readonly requireAgent?: boolean;
+    /** A resolver for each `ref` constraint key. A `ref` with no resolver refuses the request. */
+    readonly refs?: Readonly<Record<string, RefResolver>>;
 }
 
 /** A constraint a request breaks, and how. */

@@ -45,7 +45,7 @@ A delegation passes part of a grant, or of another delegation, to one DID. Only 
 |---|---|
 | `number` | a lower value |
 | `strings` · `numbers` | fewer values |
-| `string` · `boolean` | the same value |
+| `string` · `boolean` · `ref` | the same value |
 
 ## Scope
 
@@ -56,11 +56,12 @@ A scope is a list of entries. Each entry allows actions on one resource, under c
     resource: "payments",
     actions: ["create", "refund"],
     constraints: {
-        max_amount: { kind: "number", value: 1000 },           // at most
-        currency:   { kind: "string", value: "USD" },          // equal to
-        recurring:  { kind: "boolean", value: false },         // equal to
-        recipients: { kind: "strings", value: ["acct_1"] },    // one of
-        categories: { kind: "numbers", value: [4812, 5411] },  // one of
+        max_amount: { kind: "number", value: 1000 },            // at most
+        currency:   { kind: "string", value: "USD" },           // equal to
+        recurring:  { kind: "boolean", value: false },          // equal to
+        recipients: { kind: "strings", value: ["acct_1"] },     // one of
+        categories: { kind: "numbers", value: [4812, 5411] },   // one of
+        policy:     { kind: "ref", value: "spend-policy/v3" },  // your resolver decides
     },
 }
 ```
@@ -68,6 +69,8 @@ A scope is a list of entries. Each entry allows actions on one resource, under c
 A request passes an entry when the entry has its action, and the request gives a value for **every** constraint, satisfying each. A missing value fails. A list constraint accepts one value or several, each of which must be in the list.
 
 A `number` limits each request, not a running total. The names belong to the service that checks them.
+
+A `ref` points to something MAL doesn't interpret, such as a policy your service keeps. It takes no request value: [`authorize`](reference/verification.md#authorize) asks your resolver for that key, and refuses the request when there is none.
 
 ## Ids
 

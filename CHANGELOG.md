@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.0-rc3 (2026-12-15)
+
+### SDK
+
+- **`ref` constraints.** A `ref` holds a reference MAL treats as opaque, such
+  as the id of a service's policy. A delegation must keep it exactly.
+  `authorize` decides it with the resolver passed for its key in
+  `options.refs`, given the reference, the request and the authority; only
+  `true` allows. A `ref` with no resolver refuses the request, and a resolver
+  runs only for a request that passes every other check.
+- Stored as kind 6 in the existing contract, so no redeploy is needed. rc2
+  clients reading a record with a `ref` treat it as malformed.
+
 ## 0.1.0-rc2 (2026-12-14)
 
 A redesign around one client, `Mal`, with agents built in. Breaking: v1 code
